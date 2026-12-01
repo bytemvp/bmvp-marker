@@ -215,6 +215,75 @@ function Resize-ToPngBytes {
     return $ms.ToArray()
 }
 
+function Resize-ToDibIcoBytes {
+    param([System.Drawing.Bitmap]$Src, [int]$Size)
+    $dst = New-Object System.Drawing.Bitmap($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($dst)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+    $g.Clear([System.Drawing.Color]::Transparent)
+    $g.DrawImage($Src, 0, 0, $Size, $Size)
+    $g.Dispose()
+
+    $rect = New-Object System.Drawing.Rectangle(0, 0, $Size, $Size)
+    $bd = $dst.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $rawLen = [Math]::Abs($bd.Stride) * $Size
+    $raw = New-Object byte[] $rawLen
+    [System.Runtime.InteropServices.Marshal]::Copy($bd.Scan0, $raw, 0, $rawLen)
+    $stride = $bd.Stride
+    $dst.UnlockBits($bd)
+    $dst.Dispose()
+
+    $andRowBytes = [int]([Math]::Ceiling($Size / 32.0) * 4)
+    $xorSize = $Size * $Size * 4
+    $andSize = $andRowBytes * $Size
+
+    $ms = New-Object System.IO.MemoryStream
+    $bw = New-Object System.IO.BinaryWriter($ms)
+    # BITMAPINFOHEADER (40 bytes)
+    $bw.Write([uint32]40)                 # biSize
+    $bw.Write([int32]$Size)               # biWidth
+    $bw.Write([int32]($Size * 2))         # biHeight (XOR + AND)
+    $bw.Write([uint16]1)                  # biPlanes
+    $bw.Write([uint16]32)                 # biBitCount
+    $bw.Write([uint32]0)                  # biCompression = BI_RGB
+    $bw.Write([uint32]($xorSize + $andSize)) # biSizeImage
+    $bw.Write([int32]0)                   # biXPelsPerMeter
+    $bw.Write([int32]0)                   # biYPelsPerMeter
+    $bw.Write([uint32]0)                  # biClrUsed
+    $bw.Write([uint32]0)                  # biClrImportant
+
+    # Bottom-up 32-bit BGRA XOR mask
+    $rowBytes = $Size * 4
+    for ($y = $Size - 1; $y -ge 0; $y--) {
+        $srcOffset = $y * $stride
+        $bw.Write($raw, $srcOffset, $rowBytes)
+    }
+
+    # Bottom-up 1-bit AND mask (set bit = transparent where alpha == 0)
+    $andRow = New-Object byte[] $andRowBytes
+    for ($y = $Size - 1; $y -ge 0; $y--) {
+        [Array]::Clear($andRow, 0, $andRowBytes)
+        $rowStart = $y * $stride
+        for ($x = 0; $x -lt $Size; $x++) {
+            $alpha = $raw[$rowStart + $x * 4 + 3]
+            if ($alpha -eq 0) {
+                $byteIdx = [int][Math]::Floor($x / 8)
+                $bitMask = [byte](1 -shl (7 - ($x % 8)))
+                $andRow[$byteIdx] = $andRow[$byteIdx] -bor $bitMask
+            }
+        }
+        $bw.Write($andRow, 0, $andRowBytes)
+    }
+
+    $bw.Flush()
+    $out = $ms.ToArray()
+    $bw.Dispose(); $ms.Dispose()
+    return $out
+}
+
 $masterFull = Render-IconMaster -SmallVariant $false
 $masterSmall = Render-IconMaster -SmallVariant $true
 
@@ -231,7 +300,16 @@ foreach ($sz in @(48, 64, 128, 256, 512)) {
 [System.IO.File]::WriteAllBytes((Join-Path $IconsDir "128x128@2x.png"), $pngMap[256])
 [System.IO.File]::WriteAllBytes((Join-Path $IconsDir "icon.png"), $pngMap[512])
 
-# Build 7-layer PNG-compressed 32-bit ICO (16, 24, 32, 48, 64, 128, 256)
+# Build 7-layer hybrid ICO: 16-128px as uncompressed 32-bit BGRA DIB + 256px as PNG
+$icoPayloadMap = @{}
+foreach ($sz in @(16, 24, 32)) {
+    $icoPayloadMap[$sz] = Resize-ToDibIcoBytes -Src $masterSmall -Size $sz
+}
+foreach ($sz in @(48, 64, 128)) {
+    $icoPayloadMap[$sz] = Resize-ToDibIcoBytes -Src $masterFull -Size $sz
+}
+$icoPayloadMap[256] = $pngMap[256]
+
 $icoSizes = @(16, 24, 32, 48, 64, 128, 256)
 $icoMs = New-Object System.IO.MemoryStream
 $bw = New-Object System.IO.BinaryWriter($icoMs)
@@ -241,7 +319,7 @@ $bw.Write([uint16]$icoSizes.Count)
 
 $offset = 6 + 16 * $icoSizes.Count
 foreach ($sz in $icoSizes) {
-    $bytes = $pngMap[$sz]
+    $bytes = $icoPayloadMap[$sz]
     $dimByte = if ($sz -ge 256) { [byte]0 } else { [byte]$sz }
     $bw.Write($dimByte)
     $bw.Write($dimByte)
@@ -254,7 +332,7 @@ foreach ($sz in $icoSizes) {
     $offset += $bytes.Length
 }
 foreach ($sz in $icoSizes) {
-    [byte[]]$bytes = $pngMap[$sz]
+    [byte[]]$bytes = $icoPayloadMap[$sz]
     $bw.Write($bytes, 0, $bytes.Length)
 }
 $bw.Flush()

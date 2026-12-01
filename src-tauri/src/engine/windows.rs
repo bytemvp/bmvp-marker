@@ -1,8 +1,5 @@
 use windows::Win32::Foundation::{BOOL, HWND, POINT, RECT};
-use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_NCRENDERING_POLICY,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
-};
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, GetWindowRect, IsWindowVisible, SetWindowDisplayAffinity,
     SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
@@ -41,38 +38,6 @@ pub fn apply_toolbar_no_activate(hwnd: HWND) {
             0,
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        );
-    }
-}
-
-/// Disables OS non-client drop shadow, Win11 corner rounding, and system border on the
-/// transparent frameless toolbar HWND so no stray DWM outline appears around the capsule.
-pub fn disable_window_dwm_frame_effects(hwnd: HWND) {
-    if hwnd.0.is_null() {
-        return;
-    }
-    unsafe {
-        let nc_policy = DWMNCRP_DISABLED.0 as u32;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_NCRENDERING_POLICY,
-            &nc_policy as *const _ as *const _,
-            std::mem::size_of::<u32>() as u32,
-        );
-        let corner_pref = DWMWCP_DONOTROUND.0 as u32;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            &corner_pref as *const _ as *const _,
-            std::mem::size_of::<u32>() as u32,
-        );
-        // DWMWA_COLOR_NONE = 0xFFFFFFFE
-        let border_none: u32 = 0xFFFF_FFFE;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR,
-            &border_none as *const _ as *const _,
-            std::mem::size_of::<u32>() as u32,
         );
     }
 }

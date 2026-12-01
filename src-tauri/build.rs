@@ -22,6 +22,10 @@ const WINDOWS_MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalon
 "#;
 
 fn main() {
+    println!("cargo:rerun-if-changed=icons/icon.ico");
+    println!("cargo:rerun-if-changed=icons/32x32.png");
+    println!("cargo:rerun-if-changed=icons/128x128.png");
+    println!("cargo:rerun-if-changed=windows/hooks.nsi");
     let windows_attrs = tauri_build::WindowsAttributes::new().app_manifest(WINDOWS_MANIFEST);
     let attrs = tauri_build::Attributes::new().windows_attributes(windows_attrs);
     tauri_build::try_build(attrs).expect("failed to run tauri-build");

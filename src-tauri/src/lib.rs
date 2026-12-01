@@ -4,8 +4,7 @@ mod state;
 
 use crate::config::settings::config_dir;
 use crate::engine::windows::{
-    apply_toolbar_no_activate, apply_window_titlebar_theme, disable_window_dwm_frame_effects,
-    set_window_exclude_from_capture,
+    apply_toolbar_no_activate, apply_window_titlebar_theme, set_window_exclude_from_capture,
 };
 use crate::state::{
     EngineCommand, LensShape, LiveShareMode, MonitorInfo, RegionAspectPreset, SharedAppState,
@@ -607,7 +606,6 @@ pub fn run() {
                     let raw = HWND(hwnd.0 as *mut _);
                     shared_for_setup.set_toolbar_hwnd(hwnd.0 as isize);
                     apply_toolbar_no_activate(raw);
-                    disable_window_dwm_frame_effects(raw);
                     set_window_exclude_from_capture(raw, hide_from_cap);
                 }
 

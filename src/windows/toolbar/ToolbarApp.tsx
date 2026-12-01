@@ -147,10 +147,10 @@ export const ToolbarApp: React.FC = () => {
 
   if (store.toolbar_collapsed) {
     return (
-      <div className="w-full h-full flex items-center justify-center overflow-hidden">
+      <div className="w-full h-full flex items-center justify-center overflow-hidden bg-transparent">
         <div
           ref={pillRef}
-          className="w-max h-10 px-2.5 rounded-lg bg-white dark:bg-[#14161B] border border-zinc-400 dark:border-zinc-500 shadow-none flex items-center gap-2 text-zinc-800 dark:text-zinc-100 select-none whitespace-nowrap shrink-0"
+          className="w-max h-10 px-2.5 rounded-xl bg-white dark:bg-[#14161B] border border-zinc-400 dark:border-zinc-500 shadow-none flex items-center gap-2 text-zinc-800 dark:text-zinc-100 select-none whitespace-nowrap shrink-0"
         >
           <div
             data-tauri-drag-region
@@ -161,7 +161,7 @@ export const ToolbarApp: React.FC = () => {
           </div>
           <button
             onClick={() => store.setDrawingMode(!store.drawing_mode)}
-            className={`px-2 py-1 rounded-md text-xs font-medium transition-colors ${
+            className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors ${
               store.drawing_mode
                 ? "bg-blue-600 text-white"
                 : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
@@ -177,7 +177,7 @@ export const ToolbarApp: React.FC = () => {
           )}
           <button
             onClick={() => store.setCollapsed(false)}
-            className="p-1 rounded-md hover:bg-zinc-200/80 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-300"
+            className="p-1 rounded-lg hover:bg-zinc-200/80 dark:hover:bg-white/10 text-zinc-600 dark:text-zinc-300"
             title="展开工具条"
           >
             <ChevronRight className="w-4 h-4" />
@@ -188,10 +188,10 @@ export const ToolbarApp: React.FC = () => {
   }
 
   return (
-    <div className="w-full h-full flex items-center justify-center overflow-hidden">
+    <div className="w-full h-full flex items-center justify-center overflow-hidden bg-transparent">
       <div
         ref={pillRef}
-        className={`w-max h-max rounded-lg bg-white dark:bg-[#14161B] border border-zinc-400 dark:border-zinc-500 shadow-none text-zinc-800 dark:text-zinc-100 select-none flex items-center gap-1 whitespace-nowrap shrink-0 ${
+        className={`w-max h-max rounded-xl bg-white dark:bg-[#14161B] border border-zinc-400 dark:border-zinc-500 shadow-none text-zinc-800 dark:text-zinc-100 select-none flex items-center gap-1 whitespace-nowrap shrink-0 ${
           isVertical ? "flex-col py-2 px-1.5" : "flex-row px-2 py-1.5"
         }`}
       >
@@ -207,7 +207,7 @@ export const ToolbarApp: React.FC = () => {
         {/* Click-through pointer mode */}
         <button
           onClick={() => store.setTool("pointer")}
-          className={`flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium transition-colors shrink-0 ${
+          className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 ${
             !store.drawing_mode
               ? "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-500/60 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/50"
               : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -229,7 +229,7 @@ export const ToolbarApp: React.FC = () => {
               <button
                 key={tool.id}
                 onClick={() => store.setTool(tool.id)}
-                className={`p-1.5 rounded-md transition-colors ${
+                className={`p-1.5 rounded-lg transition-colors ${
                   active
                     ? "bg-blue-600 text-white ring-1 ring-blue-500 dark:ring-blue-400"
                     : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -278,7 +278,7 @@ export const ToolbarApp: React.FC = () => {
               <button
                 key={w.value}
                 onClick={() => store.setStrokeWidth(w.value)}
-                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
+                className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors ${
                   active
                     ? "bg-zinc-200 ring-1 ring-zinc-400 dark:bg-white/20 dark:ring-0"
                     : "hover:bg-zinc-200/80 dark:hover:bg-white/10"
@@ -298,7 +298,7 @@ export const ToolbarApp: React.FC = () => {
           <button
             onClick={() => store.undo()}
             disabled={!store.can_undo}
-            className="p-1.5 rounded-md text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none"
+            className="p-1.5 rounded-lg text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none"
             title="撤销 (Ctrl+Z)"
           >
             <Undo2 className="w-4 h-4" />
@@ -306,7 +306,7 @@ export const ToolbarApp: React.FC = () => {
           <button
             onClick={() => store.redo()}
             disabled={!store.can_redo}
-            className="p-1.5 rounded-md text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none"
+            className="p-1.5 rounded-lg text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none"
             title="重做 (Ctrl+Y)"
           >
             <Redo2 className="w-4 h-4" />
@@ -314,14 +314,14 @@ export const ToolbarApp: React.FC = () => {
           <button
             onClick={() => store.clear()}
             disabled={store.annotation_count === 0}
-            className="p-1.5 rounded-md text-rose-600 hover:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/20 disabled:opacity-30 disabled:pointer-events-none"
+            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/20 disabled:opacity-30 disabled:pointer-events-none"
             title="一键清屏 (Ctrl+Shift+C)"
           >
             <Trash2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => store.takeScreenshot()}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               screenshotFlash
                 ? "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-500/60 dark:bg-emerald-500/25 dark:text-emerald-300 dark:ring-emerald-400/60"
                 : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -344,7 +344,7 @@ export const ToolbarApp: React.FC = () => {
             onClick={() =>
               store.setZoomMode(store.zoom_mode === "local_lens" ? "off" : "local_lens")
             }
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               store.zoom_mode === "local_lens"
                 ? "bg-sky-100 text-sky-700 ring-1 ring-sky-500/60 dark:bg-sky-500/25 dark:text-sky-300 dark:ring-sky-400/60"
                 : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -357,7 +357,7 @@ export const ToolbarApp: React.FC = () => {
             onClick={() =>
               store.setZoomMode(store.zoom_mode === "fullscreen" ? "off" : "fullscreen")
             }
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               store.zoom_mode === "fullscreen"
                 ? "bg-sky-100 text-sky-700 ring-1 ring-sky-500/60 dark:bg-sky-500/25 dark:text-sky-300 dark:ring-sky-400/60"
                 : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -368,13 +368,13 @@ export const ToolbarApp: React.FC = () => {
           </button>
           {zoomActive && (
             <div
-              className={`flex items-center gap-0.5 rounded-md bg-sky-50 dark:bg-sky-500/10 border border-sky-300 dark:border-sky-400/30 px-1 py-0.5 ${
+              className={`flex items-center gap-0.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 border border-sky-300 dark:border-sky-400/30 px-1 py-0.5 ${
                 isVertical ? "flex-col" : "flex-row"
               }`}
             >
               <button
                 onClick={() => store.stepZoomFactor(-0.25)}
-                className="p-1 rounded text-sky-700 hover:bg-sky-200/70 dark:text-sky-200 dark:hover:bg-sky-500/25"
+                className="p-1 rounded-md text-sky-700 hover:bg-sky-200/70 dark:text-sky-200 dark:hover:bg-sky-500/25"
                 title="减小放大倍率 (Ctrl+Shift+-)"
               >
                 <Minus className="w-3 h-3" />
@@ -388,7 +388,7 @@ export const ToolbarApp: React.FC = () => {
               </button>
               <button
                 onClick={() => store.stepZoomFactor(0.25)}
-                className="p-1 rounded text-sky-700 hover:bg-sky-200/70 dark:text-sky-200 dark:hover:bg-sky-500/25"
+                className="p-1 rounded-md text-sky-700 hover:bg-sky-200/70 dark:text-sky-200 dark:hover:bg-sky-500/25"
                 title="增大放大倍率 (Ctrl+Shift+=)"
               >
                 <Plus className="w-3 h-3" />
@@ -410,7 +410,7 @@ export const ToolbarApp: React.FC = () => {
                         store.zoom_capture_mode === "live_dxgi" ? "obs_snapshot" : "live_dxgi"
                       )
                     }
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium border-l border-sky-300 dark:border-sky-400/25 ml-0.5 transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium border-l border-sky-300 dark:border-sky-400/25 ml-0.5 transition-colors ${
                       store.zoom_capture_mode === "live_dxgi"
                         ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 dark:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-500/30"
                         : "bg-violet-100 text-violet-700 hover:bg-violet-200/80 dark:bg-violet-500/20 dark:text-violet-200 dark:hover:bg-violet-500/30"
@@ -426,7 +426,7 @@ export const ToolbarApp: React.FC = () => {
                   {store.zoom_capture_mode === "obs_snapshot" && (
                     <button
                       onClick={() => store.refreshZoomSnapshot()}
-                      className="p-1 rounded text-violet-700 hover:bg-violet-200/70 dark:text-violet-200 dark:hover:bg-violet-500/25"
+                      className="p-1 rounded-md text-violet-700 hover:bg-violet-200/70 dark:text-violet-200 dark:hover:bg-violet-500/25"
                       title="刷新背景画面 (Ctrl+Shift+R)"
                     >
                       <RefreshCw className="w-3 h-3" />
@@ -436,7 +436,7 @@ export const ToolbarApp: React.FC = () => {
               )}
               <button
                 onClick={() => store.setZoomLocked(!store.zoom_locked)}
-                className={`p-1 rounded transition-colors ${
+                className={`p-1 rounded-md transition-colors ${
                   zoomEffectivelyLocked
                     ? "bg-amber-100 text-amber-700 dark:bg-amber-500/25 dark:text-amber-300"
                     : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10"
@@ -457,7 +457,7 @@ export const ToolbarApp: React.FC = () => {
           )}
           <button
             onClick={() => store.setFreeze(!store.freeze_enabled)}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               store.freeze_enabled
                 ? "bg-amber-100 text-amber-700 ring-1 ring-amber-500/60 dark:bg-amber-500/25 dark:text-amber-300 dark:ring-amber-400/60"
                 : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -468,7 +468,7 @@ export const ToolbarApp: React.FC = () => {
           </button>
           <button
             onClick={() => store.setSpotlightEnabled(!store.spotlight_enabled)}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               store.spotlight_enabled
                 ? "bg-violet-100 text-violet-700 ring-1 ring-violet-500/60 dark:bg-violet-500/25 dark:text-violet-300 dark:ring-violet-400/60"
                 : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -481,7 +481,7 @@ export const ToolbarApp: React.FC = () => {
             onClick={() =>
               store.spotlight_locked ? store.unlockSpotlight() : store.startSpotlightBoxSelect()
             }
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               store.spotlight_selecting
                 ? "bg-sky-600 text-white animate-pulse"
                 : store.spotlight_locked
@@ -504,7 +504,7 @@ export const ToolbarApp: React.FC = () => {
         <div className={`flex items-center gap-0.5 shrink-0 ${isVertical ? "flex-col" : "flex-row"}`}>
           <button
             onClick={() => store.setLiveShareMode(liveActive ? "off" : "region")}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               liveActive
                 ? "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-500/60 dark:bg-emerald-500/25 dark:text-emerald-300 dark:ring-emerald-400/60"
                 : "text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
@@ -519,7 +519,7 @@ export const ToolbarApp: React.FC = () => {
           </button>
           {liveActive && (
             <div
-              className={`flex items-center gap-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-400/30 px-1 py-0.5 ${
+              className={`flex items-center gap-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-400/30 px-1 py-0.5 ${
                 isVertical ? "flex-col" : "flex-row"
               }`}
             >
@@ -538,7 +538,7 @@ export const ToolbarApp: React.FC = () => {
               )}
               <button
                 onClick={() => store.sendLiveOutputToBottom()}
-                className="p-1 rounded text-emerald-700 hover:bg-emerald-200/70 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+                className="p-1 rounded-md text-emerald-700 hover:bg-emerald-200/70 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
                 title="将直播输出窗置于底层（单屏用户防遮挡，OBS/抖音仍持续采集）"
               >
                 <ArrowDownToLine className="w-3 h-3" />
@@ -547,7 +547,7 @@ export const ToolbarApp: React.FC = () => {
           )}
           <button
             onClick={() => store.setHideFromCapture(!store.hide_toolbar_from_capture)}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               store.hide_toolbar_from_capture
                 ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
                 : "bg-amber-100 text-amber-700 hover:bg-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
@@ -566,14 +566,14 @@ export const ToolbarApp: React.FC = () => {
           </button>
           <button
             onClick={() => store.openSettings()}
-            className="p-1.5 rounded-md text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
+            className="p-1.5 rounded-lg text-zinc-700 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
             title="打开设置中心与效果调参"
           >
             <Settings className="w-4 h-4" />
           </button>
           <button
             onClick={() => store.setCollapsed(true)}
-            className="p-1.5 rounded-md text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+            className="p-1.5 rounded-lg text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
             title="折叠工具条"
           >
             {isVertical ? <ChevronUp className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}

@@ -6,6 +6,8 @@ html,
 body,
 #root {
   background: transparent;
+  background-color: transparent !important;
+  outline: none;
   width: 100%;
   height: 100%;
   margin: 0;
