@@ -34,6 +34,9 @@ fn default_true() -> bool {
 fn default_orientation() -> String {
     "horizontal".to_string()
 }
+fn default_theme() -> String {
+    "dark".to_string()
+}
 fn default_zoom_capture_mode() -> ZoomCaptureMode {
     ZoomCaptureMode::LiveDxgi
 }
@@ -78,6 +81,8 @@ pub struct AppConfig {
     pub hide_toolbar_from_capture: bool,
     #[serde(default = "default_orientation")]
     pub orientation: String,
+    #[serde(default = "default_theme")]
+    pub theme: String,
     pub toolbar_collapsed: bool,
     pub toolbar_position: Option<(i32, i32)>,
     pub preferred_monitor_name: Option<String>,
@@ -115,6 +120,7 @@ impl Default for AppConfig {
             auto_clear_on_click_through: false,
             hide_toolbar_from_capture: true,
             orientation: default_orientation(),
+            theme: default_theme(),
             toolbar_collapsed: false,
             toolbar_position: None,
             preferred_monitor_name: None,
@@ -145,6 +151,9 @@ impl AppConfig {
         self.spotlight_feather = self.spotlight_feather.clamp(0.0, 120.0);
         if self.orientation != "vertical" {
             self.orientation = "horizontal".to_string();
+        }
+        if self.theme != "light" {
+            self.theme = "dark".to_string();
         }
         if self.palette.len() != 6 {
             let mut next = default_palette();
@@ -309,6 +318,15 @@ mod tests {
         assert_eq!(partial_cfg.color_hex, "#22C55E");
         assert!((partial_cfg.zoom_factor - 3.5).abs() < 1e-4);
         assert_eq!(partial_cfg.palette.len(), 6);
+        assert_eq!(partial_cfg.theme, "dark");
         assert_eq!(partial_cfg.hotkeys.get("toggle_draw").map(String::as_str), Some("Ctrl+Shift+D"));
+
+        partial_cfg.theme = "light".to_string();
+        partial_cfg.normalize();
+        assert_eq!(partial_cfg.theme, "light");
+
+        partial_cfg.theme = "unknown".to_string();
+        partial_cfg.normalize();
+        assert_eq!(partial_cfg.theme, "dark");
     }
 }

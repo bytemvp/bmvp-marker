@@ -5,6 +5,7 @@ import {
   LiveShareMode,
   RegionAspectPreset,
   SpotlightShape,
+  ThemeMode,
   ToolKind,
   UiStateSnapshot,
   ZoomCaptureMode,
@@ -25,6 +26,7 @@ interface MarkerStore extends UiStateSnapshot {
   setHideFromCapture: (exclude: boolean) => Promise<void>;
   setCollapsed: (collapsed: boolean) => Promise<void>;
   setOrientation: (orientation: "horizontal" | "vertical") => Promise<void>;
+  setTheme: (theme: ThemeMode) => Promise<void>;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
   clear: () => Promise<void>;
@@ -82,6 +84,7 @@ const DEFAULT_STATE: UiStateSnapshot = {
   toolbar_visible: true,
   toolbar_collapsed: false,
   orientation: "horizontal",
+  theme: "dark",
   zoom_mode: "off",
   zoom_capture_mode: "live_dxgi",
   zoom_factor: 2.5,
@@ -150,6 +153,7 @@ export const useMarkerStore = create<MarkerStore>((set) => ({
   setHideFromCapture: (exclude) => api.setHideToolbarFromCapture(exclude),
   setCollapsed: (collapsed) => api.setToolbarCollapsed(collapsed),
   setOrientation: (orientation) => api.setToolbarOrientation(orientation),
+  setTheme: (theme) => api.setTheme(theme),
   undo: () => api.undo(),
   redo: () => api.redo(),
   clear: () => api.clearAnnotations(),

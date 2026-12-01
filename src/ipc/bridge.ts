@@ -17,6 +17,7 @@ export type LensShape = "circle" | "rounded_rect";
 export type SpotlightShape = "circle" | "rect";
 export type LiveShareMode = "off" | "region" | "window";
 export type RegionAspectPreset = "free" | "landscape16x9" | "portrait9x16";
+export type ThemeMode = "dark" | "light";
 
 export interface RegionRect {
   x: number;
@@ -61,6 +62,7 @@ export interface UiStateSnapshot {
   toolbar_visible: boolean;
   toolbar_collapsed: boolean;
   orientation: "horizontal" | "vertical";
+  theme: ThemeMode;
   // M2: Zoom / Freeze / Spotlight
   zoom_mode: ZoomMode;
   zoom_capture_mode: ZoomCaptureMode;
@@ -111,6 +113,7 @@ export const api = {
     invoke<void>("set_toolbar_collapsed", { collapsed }),
   setToolbarOrientation: (orientation: "horizontal" | "vertical") =>
     invoke<void>("set_toolbar_orientation", { orientation }),
+  setTheme: (theme: ThemeMode) => invoke<void>("set_theme", { theme }),
   undo: () => invoke<void>("undo"),
   redo: () => invoke<void>("redo"),
   clearAnnotations: () => invoke<void>("clear_annotations"),

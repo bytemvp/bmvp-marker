@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Keyboard,
   Monitor,
+  Moon,
   Palette,
   RefreshCw,
   RotateCcw,
@@ -127,23 +128,46 @@ export const SettingsApp: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [recordingAction]);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", store.theme !== "light");
+  }, [store.theme]);
+
+  const isDark = store.theme !== "light";
+
   return (
-    <div className="h-screen w-screen flex flex-col bg-zinc-950 text-zinc-100 select-none overflow-hidden">
-      <header className="shrink-0 flex items-center justify-between border-b border-white/10 px-5 py-3.5 bg-zinc-950">
+    <div className="h-screen w-screen flex flex-col bg-slate-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 select-none overflow-hidden">
+      <header className="shrink-0 flex items-center justify-between border-b border-zinc-200 dark:border-white/10 px-5 py-3.5 bg-white dark:bg-zinc-950">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">BMVP Marker 设置中心</h1>
-          <p className="text-xs text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
             Windows 屏幕标注与直播共享工具 · M4 正式发行版（自动记忆全部配置）
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
             <ShieldCheck className="w-3.5 h-3.5" />
             {store.hide_toolbar_from_capture ? "工具条防入镜已开启" : "工具条未防入镜"}
           </span>
           <button
+            onClick={() => store.setTheme(isDark ? "light" : "dark")}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-white/10 transition-colors"
+            title={isDark ? "当前：黑夜模式，点击切换为白天模式" : "当前：白天模式，点击切换为黑夜模式"}
+          >
+            {isDark ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <span>白天</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-sky-600" />
+                <span>黑夜</span>
+              </>
+            )}
+          </button>
+          <button
             onClick={() => store.closeSettings()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-white/10 transition-colors"
             title="关闭设置窗口 (Esc)"
           >
             <X className="w-3.5 h-3.5" />
@@ -154,15 +178,15 @@ export const SettingsApp: React.FC = () => {
 
       <main className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4 settings-scroll">
         {/* Monitor Selection */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-3">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Monitor className="w-4 h-4 text-sky-400" />
+            <Monitor className="w-4 h-4 text-sky-500 dark:text-sky-400" />
             <span>目标标注显示器（多屏高 DPI 适配）</span>
           </div>
           <button
             onClick={() => store.refreshMonitors()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             刷新显示器
@@ -177,18 +201,18 @@ export const SettingsApp: React.FC = () => {
                 onClick={() => store.selectMonitor(m.id)}
                 className={`flex items-center justify-between px-3 py-2.5 rounded-lg border text-left transition-all ${
                   active
-                    ? "bg-blue-600/20 border-blue-500/60 text-white"
-                    : "bg-zinc-950/50 border-white/10 text-zinc-300 hover:border-white/25"
+                    ? "bg-blue-50 border-blue-500 text-blue-950 dark:bg-blue-600/20 dark:border-blue-500/60 dark:text-white"
+                    : "bg-zinc-50 border-zinc-200 text-zinc-700 hover:border-zinc-400 dark:bg-zinc-950/50 dark:border-white/10 dark:text-zinc-300 dark:hover:border-white/25"
                 }`}
               >
                 <div>
                   <div className="text-xs font-medium">{m.name}</div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                     坐标 ({m.x}, {m.y}) · 缩放 {Math.round(m.dpi_scale * 100)}%
                   </div>
                 </div>
                 {active && (
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-blue-500 text-white">
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-blue-600 dark:bg-blue-500 text-white">
                     当前画布
                   </span>
                 )}
@@ -199,19 +223,19 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Live Share Output Mode (M3) */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-3">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Cast className="w-4 h-4 text-emerald-400" />
+            <Cast className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>直播共享输出模式（OBS / 抖音窗口采集）</span>
           </div>
           {store.live_share_mode !== "off" && (
-            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30">
               输出窗口运行中
             </span>
           )}
         </div>
-        <p className="text-[11px] text-zinc-400">
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
           开启后将弹出独立不透明合成窗口「BMVP 直播共享输出」，在 OBS / 抖音直播伴侣中添加「窗口采集」选中即可屏蔽桌面其余隐私。
         </p>
 
@@ -228,8 +252,8 @@ export const SettingsApp: React.FC = () => {
               onClick={() => store.setLiveShareMode(opt.id)}
               className={`px-2.5 py-2 rounded-lg text-xs border transition-all ${
                 store.live_share_mode === opt.id
-                  ? "bg-emerald-600/25 border-emerald-500/60 text-emerald-200 font-medium"
-                  : "bg-zinc-950/50 border-white/10 text-zinc-300 hover:border-white/25"
+                  ? "bg-emerald-50 border-emerald-500 text-emerald-800 font-medium dark:bg-emerald-600/25 dark:border-emerald-500/60 dark:text-emerald-200"
+                  : "bg-zinc-50 border-zinc-200 text-zinc-700 hover:border-zinc-400 dark:bg-zinc-950/50 dark:border-white/10 dark:text-zinc-300 dark:hover:border-white/25"
               }`}
             >
               {opt.label}
@@ -238,9 +262,9 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         {store.live_share_mode === "region" && (
-          <div className="space-y-2.5 border-t border-white/5 pt-2.5">
+          <div className="space-y-2.5 border-t border-zinc-200 dark:border-white/5 pt-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-300">
+              <span className="text-xs text-zinc-700 dark:text-zinc-300">
                 画框比例（当前 {store.region_rect.width}×{store.region_rect.height}）
               </span>
               <div className="flex gap-1.5">
@@ -257,7 +281,7 @@ export const SettingsApp: React.FC = () => {
                     className={`px-2.5 py-1 rounded-lg text-xs ${
                       store.region_aspect === opt.id
                         ? "bg-emerald-600 text-white"
-                        : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                        : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                     }`}
                   >
                     {opt.label}
@@ -267,7 +291,7 @@ export const SettingsApp: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-zinc-400 mr-1">常用分辨率预设：</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mr-1">常用分辨率预设：</span>
               {[
                 { label: "1280×720 (16:9)", w: 1280, h: 720 },
                 { label: "1920×1080 (16:9)", w: 1920, h: 1080 },
@@ -277,7 +301,7 @@ export const SettingsApp: React.FC = () => {
                 <button
                   key={p.label}
                   onClick={() => store.setRegionPresetSize(p.w, p.h)}
-                  className="px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                  className="px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 >
                   {p.label}
                 </button>
@@ -287,15 +311,15 @@ export const SettingsApp: React.FC = () => {
         )}
 
         {store.live_share_mode === "window" && (
-          <div className="space-y-2 border-t border-white/5 pt-2.5">
+          <div className="space-y-2 border-t border-zinc-200 dark:border-white/5 pt-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs text-zinc-300">
-                <AppWindow className="w-3.5 h-3.5 text-emerald-400" />
+              <div className="flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300">
+                <AppWindow className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>选择要绑定采集的应用窗口</span>
               </div>
               <button
                 onClick={() => store.refreshWindowList()}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent"
               >
                 <RefreshCw className="w-3 h-3" />
                 刷新窗口列表
@@ -313,18 +337,18 @@ export const SettingsApp: React.FC = () => {
                       onClick={() => store.bindWindow(w.hwnd_raw)}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-left text-xs transition-all ${
                         active
-                          ? "bg-emerald-600/20 border-emerald-500/60 text-white"
-                          : "bg-zinc-950/50 border-white/10 text-zinc-300 hover:border-white/25"
+                          ? "bg-emerald-50 border-emerald-500 text-emerald-950 dark:bg-emerald-600/20 dark:border-emerald-500/60 dark:text-white"
+                          : "bg-zinc-50 border-zinc-200 text-zinc-700 hover:border-zinc-400 dark:bg-zinc-950/50 dark:border-white/10 dark:text-zinc-300 dark:hover:border-white/25"
                       }`}
                     >
                       <div className="truncate pr-2">
                         <div className="truncate font-medium">{w.title}</div>
-                        <div className="text-[10px] text-zinc-400">
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
                           {w.process_name || "窗口"} · {w.width}×{w.height}
                         </div>
                       </div>
                       {active && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500 text-white shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 dark:bg-emerald-500 text-white shrink-0">
                           已绑定
                         </span>
                       )}
@@ -337,17 +361,17 @@ export const SettingsApp: React.FC = () => {
         )}
 
         {store.live_share_mode !== "off" && (
-          <div className="flex flex-wrap gap-2 border-t border-white/5 pt-2.5">
+          <div className="flex flex-wrap gap-2 border-t border-zinc-200 dark:border-white/5 pt-2.5">
             <button
               onClick={() => store.sendLiveOutputToBottom()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-white/10"
             >
-              <ArrowDownToLine className="w-3.5 h-3.5 text-emerald-400" />
+              <ArrowDownToLine className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               输出窗置底（单屏防遮挡）
             </button>
             <button
               onClick={() => store.resetLiveOutputPosition()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-white/10"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               重置输出窗位置
@@ -357,10 +381,10 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Annotated Screenshot (M3) */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-2.5">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Camera className="w-4 h-4 text-sky-400" />
+            <Camera className="w-4 h-4 text-sky-500 dark:text-sky-400" />
             <span>一键带标注截图</span>
           </div>
           <div className="flex gap-1.5">
@@ -373,14 +397,14 @@ export const SettingsApp: React.FC = () => {
             </button>
             <button
               onClick={() => store.openScreenshotFolder()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               打开截图目录
             </button>
           </div>
         </div>
-        <div className="text-[11px] text-zinc-400 truncate">
+        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
           {store.last_screenshot_path
             ? `已自动复制剪贴板并保存：${store.last_screenshot_path}`
             : "截图会自动合成底层画面、放大/聚光灯与全部标注，同步写入剪贴板与「图片/BMVP Marker」目录。"}
@@ -388,19 +412,19 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Zoom & Freeze Settings */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-3">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <ZoomIn className="w-4 h-4 text-sky-400" />
+            <ZoomIn className="w-4 h-4 text-sky-500 dark:text-sky-400" />
             <span>放大镜与全屏缩放参数</span>
           </div>
-          <span className="text-xs font-mono text-sky-300">{store.zoom_factor.toFixed(2)}x</span>
+          <span className="text-xs font-mono text-sky-600 dark:text-sky-300">{store.zoom_factor.toFixed(2)}x</span>
         </div>
 
         <div className="space-y-2">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>放大倍率（1.25x – 6.0x）</span>
-            <span className="font-mono text-zinc-400">{store.zoom_factor.toFixed(2)}x</span>
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">{store.zoom_factor.toFixed(2)}x</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[1.5, 2.0, 2.5, 3.0, 4.0, 5.0].map((preset) => (
@@ -410,7 +434,7 @@ export const SettingsApp: React.FC = () => {
                 className={`px-2 py-0.5 rounded text-xs font-mono ${
                   Math.abs(store.zoom_factor - preset) < 0.05
                     ? "bg-sky-600 text-white"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
               >
                 {preset.toFixed(1)}x
@@ -430,8 +454,8 @@ export const SettingsApp: React.FC = () => {
 
         <label className="flex items-center justify-between py-1 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-zinc-200">锁定放大镜 / 缩放视口位置</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">锁定放大镜 / 缩放视口位置</div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
               进入标注模式时会自动锁定以便直接圈画；开启此项可在鼠标穿透态也固定放大位置
             </div>
           </div>
@@ -444,9 +468,9 @@ export const SettingsApp: React.FC = () => {
         </label>
 
         <div className="space-y-2">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>局部放大镜视口尺寸（160 – 900 px，也可 Alt+滚轮调节）</span>
-            <span className="font-mono text-zinc-400">{Math.round(store.lens_size)} px</span>
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">{Math.round(store.lens_size)} px</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[280, 380, 500, 640, 780].map((preset) => (
@@ -456,7 +480,7 @@ export const SettingsApp: React.FC = () => {
                 className={`px-2 py-0.5 rounded text-xs font-mono ${
                   Math.abs(store.lens_size - preset) < 15
                     ? "bg-sky-600 text-white"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
               >
                 {preset}px
@@ -474,10 +498,10 @@ export const SettingsApp: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center justify-between pt-1 border-t border-white/5">
+        <div className="flex items-center justify-between pt-1 border-t border-zinc-200 dark:border-white/5">
           <div>
-            <div className="text-xs font-medium text-zinc-200">实时放大采集引擎</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">实时放大采集引擎</div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
               GPU 实时动态支持 60–144fps 视频与动画放大；直播使用 OBS 显示器采集时请切换为 OBS 兼容模式
             </div>
           </div>
@@ -494,7 +518,7 @@ export const SettingsApp: React.FC = () => {
                 className={`px-2.5 py-1 rounded-lg text-xs ${
                   store.zoom_capture_mode === opt.id
                     ? "bg-sky-600 text-white"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
               >
                 {opt.label}
@@ -504,7 +528,7 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <span className="text-xs text-zinc-300">局部放大镜形状</span>
+          <span className="text-xs text-zinc-700 dark:text-zinc-300">局部放大镜形状</span>
           <div className="flex gap-1.5">
             {(
               [
@@ -518,7 +542,7 @@ export const SettingsApp: React.FC = () => {
                 className={`px-2.5 py-1 rounded-lg text-xs ${
                   store.lens_shape === opt.id
                     ? "bg-sky-600 text-white"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
               >
                 {opt.label}
@@ -529,23 +553,23 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Spotlight Settings */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-3">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Sun className="w-4 h-4 text-violet-400" />
+            <Sun className="w-4 h-4 text-violet-500 dark:text-violet-400" />
             <span>聚光灯（Spotlight）参数</span>
           </div>
           <div className="flex gap-1.5">
             <button
               onClick={() => store.startSpotlightBoxSelect()}
-              className="px-2.5 py-1 rounded-lg text-xs bg-violet-600/30 text-violet-200 hover:bg-violet-600/50 border border-violet-500/40"
+              className="px-2.5 py-1 rounded-lg text-xs bg-violet-100 text-violet-700 hover:bg-violet-200 border border-violet-300 dark:bg-violet-600/30 dark:text-violet-200 dark:hover:bg-violet-600/50 dark:border-violet-500/40"
             >
               框选固定区
             </button>
             {store.spotlight_locked && (
               <button
                 onClick={() => store.unlockSpotlight()}
-                className="px-2.5 py-1 rounded-lg text-xs bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                className="px-2.5 py-1 rounded-lg text-xs bg-zinc-100 text-zinc-800 hover:bg-zinc-200 border border-zinc-300 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:border-transparent"
               >
                 恢复跟随
               </button>
@@ -554,7 +578,7 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs text-zinc-300">聚光灯形状</span>
+          <span className="text-xs text-zinc-700 dark:text-zinc-300">聚光灯形状</span>
           <div className="flex gap-1.5">
             {(
               [
@@ -568,7 +592,7 @@ export const SettingsApp: React.FC = () => {
                 className={`px-2.5 py-1 rounded-lg text-xs ${
                   store.spotlight_shape === opt.id
                     ? "bg-violet-600 text-white"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
               >
                 {opt.label}
@@ -578,9 +602,9 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="space-y-1">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>跟随半径</span>
-            <span className="font-mono text-zinc-400">{Math.round(store.spotlight_radius)} px</span>
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">{Math.round(store.spotlight_radius)} px</span>
           </div>
           <input
             type="range"
@@ -594,9 +618,9 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="space-y-1">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>周围遮罩压暗透明度</span>
-            <span className="font-mono text-zinc-400">
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">
               {Math.round(store.spotlight_opacity * 100)}%
             </span>
           </div>
@@ -612,9 +636,9 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="space-y-1">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>边缘羽化柔和度</span>
-            <span className="font-mono text-zinc-400">{Math.round(store.spotlight_feather)} px</span>
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">{Math.round(store.spotlight_feather)} px</span>
           </div>
           <input
             type="range"
@@ -629,15 +653,15 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Behavior & Live Streaming */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-3">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3">
         <h2 className="text-sm font-medium">直播兼容与交互行为</h2>
 
         <label className="flex items-center justify-between py-1 cursor-pointer">
           <div>
-            <div className="text-xs font-medium text-zinc-200">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
               悬浮工具条防入镜（WDA_EXCLUDEFROMCAPTURE）
             </div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
               开启后，OBS / 抖音直播伴侣显示器采集时仅主播可见工具条，观众画面纯净无遮挡
             </div>
           </div>
@@ -649,10 +673,10 @@ export const SettingsApp: React.FC = () => {
           />
         </label>
 
-        <label className="flex items-center justify-between py-1 cursor-pointer border-t border-white/5 pt-2.5">
+        <label className="flex items-center justify-between py-1 cursor-pointer border-t border-zinc-200 dark:border-white/5 pt-2.5">
           <div>
-            <div className="text-xs font-medium text-zinc-200">切回鼠标穿透时自动清屏</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">切回鼠标穿透时自动清屏</div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
               默认关闭（保留屏幕上已画标注）；开启后每次切回鼠标操作会自动清空画布
             </div>
           </div>
@@ -664,10 +688,10 @@ export const SettingsApp: React.FC = () => {
           />
         </label>
 
-        <div className="flex items-center justify-between border-t border-white/5 pt-2.5">
+        <div className="flex items-center justify-between border-t border-zinc-200 dark:border-white/5 pt-2.5">
           <div>
-            <div className="text-xs font-medium text-zinc-200">悬浮工具条排列方向</div>
-            <div className="text-[11px] text-zinc-400">支持横排胶囊或竖排侧边栏吸附</div>
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">悬浮工具条排列方向</div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">支持横排胶囊或竖排侧边栏吸附</div>
           </div>
           <div className="flex gap-1.5">
             {(["horizontal", "vertical"] as const).map((dir) => (
@@ -677,7 +701,7 @@ export const SettingsApp: React.FC = () => {
                 className={`px-2.5 py-1 rounded-lg text-xs ${
                   store.orientation === dir
                     ? "bg-blue-600 text-white"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
                 }`}
               >
                 {dir === "horizontal" ? "横排" : "竖排"}
@@ -686,10 +710,10 @@ export const SettingsApp: React.FC = () => {
           </div>
         </div>
 
-        <label className="flex items-center justify-between py-1 cursor-pointer border-t border-white/5 pt-2.5">
+        <label className="flex items-center justify-between py-1 cursor-pointer border-t border-zinc-200 dark:border-white/5 pt-2.5">
           <div>
-            <div className="text-xs font-medium text-zinc-200">开机自动启动（Windows 当前用户）</div>
-            <div className="text-[11px] text-zinc-400">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">开机自动启动（Windows 当前用户）</div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
               开启后将在用户登录 Windows 时静默启动并在系统托盘待命
             </div>
           </div>
@@ -701,24 +725,24 @@ export const SettingsApp: React.FC = () => {
           />
         </label>
 
-        <div className="flex flex-wrap gap-2 border-t border-white/5 pt-2.5">
+        <div className="flex flex-wrap gap-2 border-t border-zinc-200 dark:border-white/5 pt-2.5">
           <button
             onClick={() => store.resetToolbarPosition()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-white/10"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             重置工具条位置
           </button>
           <button
             onClick={() => store.openConfigFolder()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-white/10"
           >
             <FolderOpen className="w-3.5 h-3.5" />
             打开配置目录
           </button>
           <button
             onClick={() => store.resetAllConfig()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-rose-600/20 hover:bg-rose-600/35 text-rose-200 border border-rose-500/30"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 dark:bg-rose-600/20 dark:hover:bg-rose-600/35 dark:text-rose-200 dark:border-rose-500/30"
           >
             恢复全部默认配置
           </button>
@@ -726,15 +750,15 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Custom Palette & Default Stroke Settings (M4) */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-3">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Palette className="w-4 h-4 text-amber-400" />
+            <Palette className="w-4 h-4 text-amber-500 dark:text-amber-400" />
             <span>自定义色板与默认线宽</span>
           </div>
           <button
             onClick={() => store.resetPalette()}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent"
           >
             <RotateCcw className="w-3 h-3" />
             恢复默认色板
@@ -742,7 +766,7 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs text-zinc-300">工具条 6 组快捷配色（点击色块自定义）</span>
+          <span className="text-xs text-zinc-700 dark:text-zinc-300">工具条 6 组快捷配色（点击色块自定义）</span>
           <div className="flex items-center gap-2">
             {store.palette.map((hex, idx) => (
               <label
@@ -751,7 +775,7 @@ export const SettingsApp: React.FC = () => {
                 title={`色槽 ${idx + 1}：${hex}`}
               >
                 <span
-                  className="block w-6 h-6 rounded-full ring-1 ring-white/25 group-hover:scale-110 transition-transform"
+                  className="block w-6 h-6 rounded-full ring-1 ring-black/20 dark:ring-white/25 group-hover:scale-110 transition-transform"
                   style={{ backgroundColor: hex }}
                 />
                 <input
@@ -766,9 +790,9 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="space-y-1">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>画笔 / 图形默认粗细</span>
-            <span className="font-mono text-zinc-400">{store.stroke_width.toFixed(1)} px</span>
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">{store.stroke_width.toFixed(1)} px</span>
           </div>
           <input
             type="range"
@@ -782,9 +806,9 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         <div className="space-y-1">
-          <div className="flex justify-between text-xs text-zinc-300">
+          <div className="flex justify-between text-xs text-zinc-700 dark:text-zinc-300">
             <span>荧光笔默认宽度</span>
-            <span className="font-mono text-zinc-400">{Math.round(store.highlighter_width)} px</span>
+            <span className="font-mono text-zinc-500 dark:text-zinc-400">{Math.round(store.highlighter_width)} px</span>
           </div>
           <input
             type="range"
@@ -799,15 +823,15 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Customizable Global Hotkeys + Conflict Detection (M4) */}
-      <section className="rounded-xl bg-zinc-900/70 border border-white/10 p-4 space-y-2.5">
+      <section className="rounded-xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-white/10 p-4 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-medium">
-            <Keyboard className="w-4 h-4 text-sky-400" />
+            <Keyboard className="w-4 h-4 text-sky-500 dark:text-sky-400" />
             <span>全局快捷键自定义（点击按钮后按下组合键）</span>
           </div>
           <button
             onClick={() => store.resetHotkeys()}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border border-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-transparent"
           >
             <RotateCcw className="w-3 h-3" />
             恢复默认快捷键
@@ -815,8 +839,8 @@ export const SettingsApp: React.FC = () => {
         </div>
 
         {store.hotkey_error && (
-          <div className="rounded-lg bg-rose-500/15 border border-rose-500/35 px-3 py-2 text-xs text-rose-200 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+          <div className="rounded-lg bg-rose-50 border border-rose-300 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/35 dark:text-rose-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500 dark:text-rose-400" />
             <span>{store.hotkey_error}</span>
           </div>
         )}
@@ -829,12 +853,12 @@ export const SettingsApp: React.FC = () => {
             return (
               <div
                 key={field.action}
-                className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0"
+                className="flex items-center justify-between text-xs py-1.5 border-b border-zinc-200 dark:border-white/5 last:border-0"
               >
                 <div className="pr-2">
-                  <div className="text-zinc-200">{field.desc}</div>
+                  <div className="text-zinc-800 dark:text-zinc-200">{field.desc}</div>
                   {conflict && (
-                    <div className="text-[11px] text-amber-300 mt-0.5 flex items-center gap-1">
+                    <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5 flex items-center gap-1">
                       <AlertTriangle className="w-3 h-3" />
                       <span>{conflict}</span>
                     </div>
@@ -846,8 +870,8 @@ export const SettingsApp: React.FC = () => {
                     isRecording
                       ? "bg-sky-600 text-white border-sky-400 animate-pulse"
                       : conflict
-                        ? "bg-amber-500/15 text-amber-200 border-amber-500/40 hover:bg-amber-500/25"
-                        : "bg-zinc-800 text-zinc-200 border-white/10 hover:bg-zinc-700"
+                        ? "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-500/40 dark:hover:bg-amber-500/25"
+                        : "bg-zinc-100 text-zinc-800 border-zinc-300 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:border-white/10 dark:hover:bg-zinc-700"
                   }`}
                   title="点击后按下含 Ctrl/Alt/Shift 的新组合键，按 Esc 取消录入"
                 >
@@ -858,15 +882,15 @@ export const SettingsApp: React.FC = () => {
           })}
         </div>
 
-        <div className="border-t border-white/10 pt-2.5 space-y-1">
-          <div className="text-[11px] font-medium text-zinc-400 mb-1">绘制态内置固定交互</div>
+        <div className="border-t border-zinc-200 dark:border-white/10 pt-2.5 space-y-1">
+          <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">绘制态内置固定交互</div>
           {FIXED_INTERACTIONS.map((s) => (
             <div
               key={s.keys}
-              className="flex items-center justify-between text-[11px] py-0.5 text-zinc-400"
+              className="flex items-center justify-between text-[11px] py-0.5 text-zinc-500 dark:text-zinc-400"
             >
               <span>{s.desc}</span>
-              <kbd className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 font-mono border border-white/10 shrink-0 ml-2">
+              <kbd className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-mono border border-zinc-300 dark:bg-zinc-900 dark:text-zinc-300 dark:border-white/10 shrink-0 ml-2">
                 {s.keys}
               </kbd>
             </div>
@@ -875,8 +899,8 @@ export const SettingsApp: React.FC = () => {
       </section>
 
       {/* Release Status Notice */}
-      <footer className="rounded-xl bg-emerald-950/30 border border-emerald-500/25 p-3 flex items-center gap-2.5 text-xs text-emerald-200">
-        <Sparkles className="w-4 h-4 shrink-0 text-emerald-400" />
+      <footer className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center gap-2.5 text-xs text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-500/25 dark:text-emerald-200">
+        <Sparkles className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <span>
           BMVP Marker M1–M4 已全部完成：所有外观、显示器选择、区域画框与自定义热键均自动保存至本地配置，重启后自动恢复。
         </span>

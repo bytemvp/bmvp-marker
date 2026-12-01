@@ -171,6 +171,7 @@ pub struct UiStateSnapshot {
     pub toolbar_visible: bool,
     pub toolbar_collapsed: bool,
     pub orientation: String,
+    pub theme: String,
     // M2: Zoom / Freeze / Spotlight state
     pub zoom_mode: ZoomMode,
     pub zoom_capture_mode: ZoomCaptureMode,
@@ -221,6 +222,7 @@ impl Default for UiStateSnapshot {
             toolbar_visible: true,
             toolbar_collapsed: false,
             orientation: "horizontal".to_string(),
+            theme: "dark".to_string(),
             zoom_mode: ZoomMode::Off,
             zoom_capture_mode: ZoomCaptureMode::LiveDxgi,
             zoom_factor: 2.5,
@@ -328,6 +330,7 @@ impl SharedAppState {
         ui.auto_clear_on_click_through = cfg.auto_clear_on_click_through;
         ui.toolbar_collapsed = cfg.toolbar_collapsed;
         ui.orientation = cfg.orientation.clone();
+        ui.theme = cfg.theme.clone();
         ui.zoom_capture_mode = cfg.zoom_capture_mode;
         ui.zoom_factor = cfg.zoom_factor;
         ui.lens_size = cfg.lens_size;

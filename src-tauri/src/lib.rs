@@ -3,7 +3,10 @@ mod engine;
 mod state;
 
 use crate::config::settings::config_dir;
-use crate::engine::windows::{apply_toolbar_no_activate, set_window_exclude_from_capture};
+use crate::engine::windows::{
+    apply_toolbar_no_activate, apply_window_titlebar_theme, disable_window_dwm_frame_effects,
+    set_window_exclude_from_capture,
+};
 use crate::state::{
     EngineCommand, LensShape, LiveShareMode, MonitorInfo, RegionAspectPreset, SharedAppState,
     SpotlightShape, ToolKind, UiStateSnapshot, ZoomCaptureMode, ZoomMode,
@@ -100,6 +103,26 @@ fn set_toolbar_orientation(
     state.ui.write().orientation = next.clone();
     state.config.write().orientation = next;
     let _ = state.config.read().save();
+    let snapshot = state.ui.read().clone();
+    let _ = app.emit("state-changed", snapshot);
+}
+
+#[tauri::command]
+fn set_theme(app: AppHandle, state: State<'_, Arc<SharedAppState>>, theme: String) {
+    let next = if theme == "light" {
+        "light".to_string()
+    } else {
+        "dark".to_string()
+    };
+    let is_dark = next != "light";
+    state.ui.write().theme = next.clone();
+    state.config.write().theme = next;
+    let _ = state.config.read().save();
+    if let Some(win) = app.get_webview_window("settings") {
+        if let Ok(hwnd) = win.hwnd() {
+            apply_window_titlebar_theme(HWND(hwnd.0 as *mut _), is_dark);
+        }
+    }
     let snapshot = state.ui.read().clone();
     let _ = app.emit("state-changed", snapshot);
 }
@@ -283,6 +306,11 @@ fn reset_all_config(app: AppHandle, state: State<'_, Arc<SharedAppState>>) {
             set_window_exclude_from_capture(HWND(hwnd.0 as *mut _), true);
         }
     }
+    if let Some(win) = app.get_webview_window("settings") {
+        if let Ok(hwnd) = win.hwnd() {
+            apply_window_titlebar_theme(HWND(hwnd.0 as *mut _), true);
+        }
+    }
     state.send_cmd(EngineCommand::ResetAllConfig);
 }
 
@@ -343,6 +371,10 @@ fn open_settings_window(app: AppHandle, state: State<'_, Arc<SharedAppState>>) {
             return;
         }
         state.send_cmd(EngineCommand::PrepareForSettings);
+        let is_dark = state.ui.read().theme != "light";
+        if let Ok(hwnd) = win.hwnd() {
+            apply_window_titlebar_theme(HWND(hwnd.0 as *mut _), is_dark);
+        }
         let _ = win.set_always_on_top(true);
         let _ = win.show();
         let _ = win.unminimize();
@@ -476,6 +508,10 @@ fn setup_tray(app: &AppHandle, shared: Arc<SharedAppState>) -> tauri::Result<()>
             "settings" => {
                 shared.send_cmd(EngineCommand::PrepareForSettings);
                 if let Some(win) = app.get_webview_window("settings") {
+                    let is_dark = shared.ui.read().theme != "light";
+                    if let Ok(hwnd) = win.hwnd() {
+                        apply_window_titlebar_theme(HWND(hwnd.0 as *mut _), is_dark);
+                    }
                     let _ = win.set_always_on_top(true);
                     let _ = win.show();
                     let _ = win.unminimize();
@@ -518,6 +554,7 @@ pub fn run() {
             set_hide_toolbar_from_capture,
             set_toolbar_collapsed,
             set_toolbar_orientation,
+            set_theme,
             undo,
             redo,
             clear_annotations,
@@ -570,6 +607,7 @@ pub fn run() {
                     let raw = HWND(hwnd.0 as *mut _);
                     shared_for_setup.set_toolbar_hwnd(hwnd.0 as isize);
                     apply_toolbar_no_activate(raw);
+                    disable_window_dwm_frame_effects(raw);
                     set_window_exclude_from_capture(raw, hide_from_cap);
                 }
 
@@ -600,7 +638,10 @@ pub fn run() {
 
             if let Some(settings) = app.get_webview_window("settings") {
                 if let Ok(hwnd) = settings.hwnd() {
+                    let raw = HWND(hwnd.0 as *mut _);
                     shared_for_setup.set_settings_hwnd(hwnd.0 as isize);
+                    let is_dark = shared_for_setup.config.read().theme != "light";
+                    apply_window_titlebar_theme(raw, is_dark);
                 }
                 let settings_clone = settings.clone();
                 settings.on_window_event(move |event| {

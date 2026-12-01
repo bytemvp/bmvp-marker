@@ -1177,6 +1177,7 @@ impl EngineRuntime {
                         ui.hide_toolbar_from_capture = cfg.hide_toolbar_from_capture;
                         ui.toolbar_collapsed = cfg.toolbar_collapsed;
                         ui.orientation = cfg.orientation.clone();
+                        ui.theme = cfg.theme.clone();
                     }
                     *self.shared.config.write() = cfg;
                     self.hotkey_conflicts = register_global_hotkeys(self.hwnd, &self.hotkeys);

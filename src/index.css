@@ -18,14 +18,26 @@ body,
 }
 
 .settings-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(15, 23, 42, 0.04);
 }
 
 .settings-scroll::-webkit-scrollbar-thumb {
-  background: rgba(161, 161, 170, 0.35);
+  background: rgba(100, 116, 139, 0.38);
   border-radius: 9999px;
 }
 
 .settings-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.58);
+}
+
+.dark .settings-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.dark .settings-scroll::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.35);
+}
+
+.dark .settings-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(161, 161, 170, 0.55);
 }
