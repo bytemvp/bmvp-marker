@@ -196,7 +196,7 @@ flowchart TD
 ## 5. 推荐代码目录结构（Tauri v2 + Rust Workspace）
 
 ```text
-bmvp-maker/
+bmvp-marker/
 ├── docs/
 │   └── architecture-and-roadmap.md      # 本架构与路线图文档
 ├── package.json

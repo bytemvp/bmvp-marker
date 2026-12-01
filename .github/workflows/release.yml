@@ -66,7 +66,7 @@ jobs:
           $zipPath = "dist-portable/BMVP-Marker-v$version-win64-portable.zip"
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-          $releaseExe = "src-tauri/target/release/bmvp_maker.exe"
+          $releaseExe = "src-tauri/target/release/bmvp_marker.exe"
           if (-not (Test-Path $releaseExe)) { throw "Missing release exe: $releaseExe" }
           Copy-Item $releaseExe (Join-Path $stageDir "BMVP-Marker.exe")
 

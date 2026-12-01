@@ -2,7 +2,7 @@
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Version = "0.1.0"
-$ReleaseExe = Join-Path $Root "src-tauri\target\release\bmvp_maker.exe"
+$ReleaseExe = Join-Path $Root "src-tauri\target\release\bmvp_marker.exe"
 $OutDir = Join-Path $Root "dist-portable\BMVP-Marker-v$Version-win64"
 
 Write-Host "==> Building frontend production bundle..."

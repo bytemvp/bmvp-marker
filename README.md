@@ -89,7 +89,7 @@ git push origin v0.1.0
 详细架构设计与开发路线图请参阅 [docs/architecture-and-roadmap.md](./docs/architecture-and-roadmap.md)。
 
 ```text
-bmvp-maker/
+bmvp-marker/
 ├── .github/workflows/       # CI 测试与 Windows Release 自动构建流程
 ├── docs/                    # 架构设计文档与里程碑路线图
 ├── scripts/                 # 绿色单文件便携版打包脚本

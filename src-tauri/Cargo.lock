@@ -149,7 +149,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "bmvp_maker"
+name = "bmvp_marker"
 version = "0.1.0"
 dependencies = [
  "parking_lot",

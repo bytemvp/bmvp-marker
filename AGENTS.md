@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents and contributors working in `bmvp-maker` (`BMVP Marker`, a Windows 10/11 screen annotation, GPU live zoom, spotlight, and live-streaming composite tool built with Tauri v2 + Rust + Direct3D11/Direct2D).
+Guidance for coding agents and contributors working in `bmvp-marker` (`BMVP Marker`, a Windows 10/11 screen annotation, GPU live zoom, spotlight, and live-streaming composite tool built with Tauri v2 + Rust + Direct3D11/Direct2D).
 
 ## Architecture Boundary
 
@@ -24,7 +24,7 @@ Guidance for coding agents and contributors working in `bmvp-maker` (`BMVP Marke
 
 ## Build, Test & Packaging Commands
 
-Run from repo root (`d:\projects\bytemvp\bmvp-maker`):
+Run from repo root:
 
 - Frontend check & bundle: `pnpm run build`
 - Rust unit tests: `cargo test --manifest-path src-tauri/Cargo.toml`
