@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = "0.1.4"
+$Version = "0.1.5"
 $ReleaseExe = Join-Path $Root "src-tauri\target\release\bmvp_marker.exe"
 $OutDir = Join-Path $Root "dist-portable\BMVP-Marker-v$Version-win64"
 

@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "bmvp_marker"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "parking_lot",
  "serde",
