@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./src-tauri/icons/icon.svg" alt="BMVP Marker Logo" width="84" height="84" />
+</p>
+
 # BMVP Marker
 
 [![CI](https://github.com/bytemvp/bmvp-marker/actions/workflows/ci.yml/badge.svg)](https://github.com/bytemvp/bmvp-marker/actions/workflows/ci.yml)

@@ -21,11 +21,12 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowLongPtrW,
-    PostMessageW, RegisterClassExW, SetWindowLongPtrW, SetWindowPos, ShowWindow, CREATESTRUCTW,
-    GWLP_USERDATA, HWND_BOTTOM, HWND_NOTOPMOST, SC_MINIMIZE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WM_CLOSE, WM_CREATE, WM_SIZE, WM_SYSCOMMAND,
-    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect,
+    GetWindowLongPtrW, PostMessageW, RegisterClassExW, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, CREATESTRUCTW, GWLP_USERDATA, HICON, HWND_BOTTOM, HWND_NOTOPMOST,
+    LR_DEFAULTCOLOR, SC_MINIMIZE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
+    SW_SHOWNOACTIVATE, WM_CLOSE, WM_CREATE, WM_SIZE, WM_SYSCOMMAND, WNDCLASSEXW,
+    WS_OVERLAPPEDWINDOW,
 };
 
 struct OutputWndState {
@@ -58,10 +59,30 @@ impl LiveOutputWindow {
     ) -> Result<Self> {
         unsafe {
             let class_name = w!("BmvpLiveOutputClass");
+            let icon_large = CreateIconFromResourceEx(
+                include_bytes!("../../icons/128x128.png"),
+                true,
+                0x00030000,
+                128,
+                128,
+                LR_DEFAULTCOLOR,
+            )
+            .unwrap_or(HICON::default());
+            let icon_small = CreateIconFromResourceEx(
+                include_bytes!("../../icons/32x32.png"),
+                true,
+                0x00030000,
+                32,
+                32,
+                LR_DEFAULTCOLOR,
+            )
+            .unwrap_or(HICON::default());
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 lpfnWndProc: Some(live_output_wnd_proc),
                 hInstance: hinstance.into(),
+                hIcon: icon_large,
+                hIconSm: icon_small,
                 lpszClassName: class_name,
                 ..Default::default()
             };
