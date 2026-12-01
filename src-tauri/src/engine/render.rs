@@ -1,0 +1,1459 @@
+use crate::engine::annotation::{AnnotationEngine, AnnotationItem, AnnotationShape};
+use crate::engine::capture::CapturedFrame;
+use crate::engine::dxgi_capture::{
+    find_adapter_and_output_for_monitor, DxgiAcquireResult, DxgiDesktopCapturer,
+};
+use crate::engine::effects::{fullscreen_transform, lens_transform, EffectState, NormRect};
+use crate::state::{ColorRgba, LensShape, MonitorInfo, SpotlightShape, ZoomMode};
+use std::mem::ManuallyDrop;
+use windows::core::{Interface, Result};
+use windows::Foundation::Numerics::Matrix3x2;
+use windows::Win32::Foundation::{HMODULE, HWND};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP,
+    D2D1_PIXEL_FORMAT, D2D_POINT_2F, D2D_RECT_F, D2D_SIZE_U,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1CreateFactory, ID2D1Bitmap, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext, ID2D1Factory,
+    ID2D1Factory1, ID2D1Geometry, ID2D1RenderTarget, ID2D1StrokeStyle,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET,
+    D2D1_BITMAP_PROPERTIES1, D2D1_CAP_STYLE_ROUND, D2D1_COMBINE_MODE_EXCLUDE,
+    D2D1_DASH_STYLE_SOLID, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_ELLIPSE,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_GAMMA_2_2, D2D1_LAYER_PARAMETERS1, D2D1_LINE_JOIN_ROUND,
+    D2D1_QUADRATIC_BEZIER_SEGMENT, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES,
+};
+use windows::Win32::Graphics::Direct3D::{
+    D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_DRIVER_TYPE_WARP,
+    D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0,
+};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
+    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAPPED_SUBRESOURCE, D3D11_MAP_READ, D3D11_SDK_VERSION,
+    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING,
+};
+use windows::Win32::Graphics::DirectComposition::{
+    DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
+};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
+};
+use windows::Win32::Graphics::Dxgi::{
+    IDXGIAdapter, IDXGIDevice, IDXGIFactory2, IDXGISurface, IDXGISwapChain1, DXGI_PRESENT,
+    DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
+    DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT,
+};
+
+const HIGHLIGHTER_OPACITY: f32 = 0.38;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DxgiPollResult {
+    Updated,
+    NoChange,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewportMapping {
+    pub dst_x: f32,
+    pub dst_y: f32,
+    pub dst_w: f32,
+    pub dst_h: f32,
+    pub scale: f32,
+}
+
+/// Computes letterboxed/pillarboxed aspect-fit destination rect for a captured region or window.
+pub fn compute_aspect_fit_viewport(src_w: f32, src_h: f32, out_w: f32, out_h: f32) -> ViewportMapping {
+    let sw = src_w.max(1.0);
+    let sh = src_h.max(1.0);
+    let ow = out_w.max(1.0);
+    let oh = out_h.max(1.0);
+    let scale = (ow / sw).min(oh / sh);
+    let dst_w = sw * scale;
+    let dst_h = sh * scale;
+    ViewportMapping {
+        dst_x: (ow - dst_w) * 0.5,
+        dst_y: (oh - dst_h) * 0.5,
+        dst_w,
+        dst_h,
+        scale,
+    }
+}
+
+fn identity_matrix() -> Matrix3x2 {
+    Matrix3x2 {
+        M11: 1.0,
+        M12: 0.0,
+        M21: 0.0,
+        M22: 1.0,
+        M31: 0.0,
+        M32: 0.0,
+    }
+}
+
+fn mul_matrix(local: Matrix3x2, base: Matrix3x2) -> Matrix3x2 {
+    Matrix3x2 {
+        M11: local.M11 * base.M11 + local.M12 * base.M21,
+        M12: local.M11 * base.M12 + local.M12 * base.M22,
+        M21: local.M21 * base.M11 + local.M22 * base.M21,
+        M22: local.M21 * base.M12 + local.M22 * base.M22,
+        M31: local.M31 * base.M11 + local.M32 * base.M21 + base.M31,
+        M32: local.M31 * base.M12 + local.M32 * base.M22 + base.M32,
+    }
+}
+
+/// Unified single-device hardware-accelerated renderer using D3D11 + Direct2D + DirectComposition.
+/// Serves OverlayWindow, LiveOutputWindow, and offscreen Screenshot readback from one shared pipeline:
+///   0 & 1. Frozen backdrop / Live DXGI / Snapshot / Single-Window + GPU Zoom (f32 sub-pixel)
+///   2. Spotlight dimming mask (circle radial feather / rect smooth feather)
+///   3. Vector annotations (Direct2D anti-aliased strokes & shapes mapped into Zoom space)
+///   1b. Local magnifier lens outer chrome
+pub struct OverlayRenderer {
+    d3d_device: ID3D11Device,
+    d3d_context: ID3D11DeviceContext,
+    d2d_factory: ID2D1Factory1,
+    d2d_device: ID2D1Device,
+    d2d_context: ID2D1DeviceContext,
+    swap_chain: IDXGISwapChain1,
+    _dcomp_device: IDCompositionDevice,
+    _dcomp_target: IDCompositionTarget,
+    _dcomp_visual: IDCompositionVisual,
+    stroke_style: ID2D1StrokeStyle,
+    target_bitmap: Option<ID2D1Bitmap1>,
+    frozen_bitmap: Option<ID2D1Bitmap1>,
+    snapshot_bitmap: Option<(u32, u32, ID2D1Bitmap1)>,
+    window_bitmap: Option<(u32, u32, ID2D1Bitmap1)>,
+    dxgi_capturer: Option<DxgiDesktopCapturer>,
+    width: u32,
+    height: u32,
+}
+
+impl OverlayRenderer {
+    pub fn new(hwnd: HWND, mon: &MonitorInfo) -> Result<Self> {
+        let width = (mon.width.max(1)) as u32;
+        let height = (mon.height.max(1)) as u32;
+        unsafe {
+            let feature_levels = [D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1];
+            let mut d3d_device: Option<ID3D11Device> = None;
+            let mut d3d_context: Option<ID3D11DeviceContext> = None;
+
+            if let Some((adapter, _output)) = find_adapter_and_output_for_monitor(mon) {
+                if let Ok(base_adapter) = adapter.cast::<IDXGIAdapter>() {
+                    let _ = D3D11CreateDevice(
+                        &base_adapter,
+                        D3D_DRIVER_TYPE_UNKNOWN,
+                        HMODULE::default(),
+                        D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                        Some(&feature_levels),
+                        D3D11_SDK_VERSION,
+                        Some(&mut d3d_device),
+                        None,
+                        Some(&mut d3d_context),
+                    );
+                }
+            }
+
+            if d3d_device.is_none() || d3d_context.is_none() {
+                d3d_device = None;
+                d3d_context = None;
+                let hw_res = D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    Some(&feature_levels),
+                    D3D11_SDK_VERSION,
+                    Some(&mut d3d_device),
+                    None,
+                    Some(&mut d3d_context),
+                );
+                if hw_res.is_err() || d3d_device.is_none() || d3d_context.is_none() {
+                    d3d_device = None;
+                    d3d_context = None;
+                    D3D11CreateDevice(
+                        None,
+                        D3D_DRIVER_TYPE_WARP,
+                        HMODULE::default(),
+                        D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                        Some(&feature_levels),
+                        D3D11_SDK_VERSION,
+                        Some(&mut d3d_device),
+                        None,
+                        Some(&mut d3d_context),
+                    )?;
+                }
+            }
+            let d3d_device = d3d_device.expect("D3D11 device created");
+            let d3d_context = d3d_context.expect("D3D11 immediate context created");
+            let dxgi_device: IDXGIDevice = d3d_device.cast()?;
+
+            let d2d_factory: ID2D1Factory1 = D2D1CreateFactory(
+                D2D1_FACTORY_TYPE_SINGLE_THREADED,
+                Some(&D2D1_FACTORY_OPTIONS::default()),
+            )?;
+            let d2d_device = d2d_factory.CreateDevice(&dxgi_device)?;
+            let d2d_context = d2d_device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            d2d_context.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+            let dxgi_adapter = dxgi_device.GetAdapter()?;
+            let dxgi_factory: IDXGIFactory2 = dxgi_adapter.GetParent()?;
+
+            let swap_desc = DXGI_SWAP_CHAIN_DESC1 {
+                Width: width,
+                Height: height,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                Stereo: false.into(),
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount: 2,
+                Scaling: DXGI_SCALING_STRETCH,
+                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+                Flags: 0,
+            };
+            let swap_chain =
+                dxgi_factory.CreateSwapChainForComposition(&dxgi_device, &swap_desc, None)?;
+
+            let dcomp_device: IDCompositionDevice = DCompositionCreateDevice(&dxgi_device)?;
+            let dcomp_target = dcomp_device.CreateTargetForHwnd(hwnd, true)?;
+            let dcomp_visual = dcomp_device.CreateVisual()?;
+            dcomp_visual.SetContent(&swap_chain)?;
+            dcomp_target.SetRoot(&dcomp_visual)?;
+            dcomp_device.Commit()?;
+
+            let stroke_props = D2D1_STROKE_STYLE_PROPERTIES {
+                startCap: D2D1_CAP_STYLE_ROUND,
+                endCap: D2D1_CAP_STYLE_ROUND,
+                dashCap: D2D1_CAP_STYLE_ROUND,
+                lineJoin: D2D1_LINE_JOIN_ROUND,
+                miterLimit: 10.0,
+                dashStyle: D2D1_DASH_STYLE_SOLID,
+                dashOffset: 0.0,
+            };
+            let stroke_style = ID2D1Factory::CreateStrokeStyle(&d2d_factory, &stroke_props, None)?;
+
+            let mut renderer = Self {
+                d3d_device,
+                d3d_context,
+                d2d_factory,
+                d2d_device,
+                d2d_context,
+                swap_chain,
+                _dcomp_device: dcomp_device,
+                _dcomp_target: dcomp_target,
+                _dcomp_visual: dcomp_visual,
+                stroke_style,
+                target_bitmap: None,
+                frozen_bitmap: None,
+                snapshot_bitmap: None,
+                window_bitmap: None,
+                dxgi_capturer: None,
+                width,
+                height,
+            };
+            renderer.bind_backbuffer()?;
+            Ok(renderer)
+        }
+    }
+
+    pub fn d3d_device(&self) -> &ID3D11Device {
+        &self.d3d_device
+    }
+
+    pub fn d2d_device(&self) -> &ID2D1Device {
+        &self.d2d_device
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+        let width = width.max(1);
+        let height = height.max(1);
+        if self.width == width && self.height == height && self.target_bitmap.is_some() {
+            return Ok(());
+        }
+        unsafe {
+            self.d2d_context.SetTarget(None);
+            self.target_bitmap = None;
+            self.swap_chain.ResizeBuffers(
+                2,
+                width,
+                height,
+                DXGI_FORMAT_B8G8R8A8_UNORM,
+                DXGI_SWAP_CHAIN_FLAG(0),
+            )?;
+        }
+        self.width = width;
+        self.height = height;
+        self.bind_backbuffer()
+    }
+
+    unsafe fn create_cpu_bitmap_from_slice(
+        &self,
+        width: u32,
+        height: u32,
+        bgra_premul: &[u8],
+    ) -> Result<ID2D1Bitmap1> {
+        let props = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+            ..Default::default()
+        };
+        self.d2d_context.CreateBitmap(
+            D2D_SIZE_U { width, height },
+            Some(bgra_premul.as_ptr() as *const _),
+            width * 4,
+            &props,
+        )
+    }
+
+    fn update_cached_bitmap(
+        &self,
+        slot: &mut Option<(u32, u32, ID2D1Bitmap1)>,
+        width: u32,
+        height: u32,
+        bgra_premul: &[u8],
+    ) -> Result<()> {
+        unsafe {
+            if let Some((bw, bh, bmp)) = slot.as_ref() {
+                if *bw == width && *bh == height {
+                    let base: &ID2D1Bitmap = bmp.into();
+                    base.CopyFromMemory(None, bgra_premul.as_ptr() as *const _, width * 4)?;
+                    return Ok(());
+                }
+            }
+            let bmp = self.create_cpu_bitmap_from_slice(width, height, bgra_premul)?;
+            *slot = Some((width, height, bmp));
+        }
+        Ok(())
+    }
+
+    pub fn set_frozen_frame(&mut self, frame: Option<&CapturedFrame>) -> Result<()> {
+        let Some(frame) = frame else {
+            self.frozen_bitmap = None;
+            return Ok(());
+        };
+        unsafe {
+            self.frozen_bitmap = Some(self.create_cpu_bitmap_from_slice(
+                frame.width,
+                frame.height,
+                &frame.bgra_premul,
+            )?);
+        }
+        Ok(())
+    }
+
+    pub fn set_snapshot_frame(&mut self, frame: Option<&CapturedFrame>) -> Result<()> {
+        let Some(frame) = frame else {
+            self.snapshot_bitmap = None;
+            return Ok(());
+        };
+        let mut slot = self.snapshot_bitmap.take();
+        let res = self.update_cached_bitmap(&mut slot, frame.width, frame.height, &frame.bgra_premul);
+        self.snapshot_bitmap = slot;
+        res
+    }
+
+    pub fn update_window_bitmap(&mut self, width: u32, height: u32, bgra: &[u8]) -> Result<()> {
+        let mut slot = self.window_bitmap.take();
+        let res = self.update_cached_bitmap(&mut slot, width, height, bgra);
+        self.window_bitmap = slot;
+        res
+    }
+
+    pub fn release_window_bitmap(&mut self) {
+        self.window_bitmap = None;
+    }
+
+    pub fn has_snapshot_frame(&self) -> bool {
+        self.snapshot_bitmap.is_some()
+    }
+
+    pub fn ensure_dxgi_capturer(&mut self, mon: &MonitorInfo) -> bool {
+        if self.dxgi_capturer.is_some() {
+            return true;
+        }
+        match DxgiDesktopCapturer::new(&self.d3d_device, &self.d2d_context, mon) {
+            Ok(cap) => {
+                self.dxgi_capturer = Some(cap);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn release_dxgi_capturer(&mut self) {
+        self.dxgi_capturer = None;
+    }
+
+    pub fn has_dxgi_frame(&self) -> bool {
+        self.dxgi_capturer
+            .as_ref()
+            .and_then(|c| c.bitmap())
+            .is_some()
+    }
+
+    pub fn poll_dxgi_frame(&mut self, mon: &MonitorInfo, timeout_ms: u32) -> DxgiPollResult {
+        let Some(cap) = self.dxgi_capturer.as_mut() else {
+            return DxgiPollResult::Unavailable;
+        };
+        match cap.acquire_frame(&self.d3d_context, timeout_ms) {
+            DxgiAcquireResult::Updated => DxgiPollResult::Updated,
+            DxgiAcquireResult::NoChange => DxgiPollResult::NoChange,
+            DxgiAcquireResult::AccessLost => {
+                self.dxgi_capturer = None;
+                match DxgiDesktopCapturer::new(&self.d3d_device, &self.d2d_context, mon) {
+                    Ok(mut fresh) => {
+                        let res = fresh.acquire_frame(&self.d3d_context, 0);
+                        self.dxgi_capturer = Some(fresh);
+                        match res {
+                            DxgiAcquireResult::Updated => DxgiPollResult::Updated,
+                            DxgiAcquireResult::NoChange => DxgiPollResult::NoChange,
+                            DxgiAcquireResult::AccessLost | DxgiAcquireResult::Error => {
+                                self.dxgi_capturer = None;
+                                DxgiPollResult::Unavailable
+                            }
+                        }
+                    }
+                    Err(_) => DxgiPollResult::Unavailable,
+                }
+            }
+            DxgiAcquireResult::Error => {
+                self.dxgi_capturer = None;
+                DxgiPollResult::Unavailable
+            }
+        }
+    }
+
+    fn bind_backbuffer(&mut self) -> Result<()> {
+        unsafe {
+            let surface: IDXGISurface = self.swap_chain.GetBuffer(0)?;
+            let bitmap_props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                ..Default::default()
+            };
+            let bitmap = self
+                .d2d_context
+                .CreateBitmapFromDxgiSurface(&surface, Some(&bitmap_props))?;
+            self.d2d_context.SetTarget(&bitmap);
+            self.target_bitmap = Some(bitmap);
+            Ok(())
+        }
+    }
+
+    pub fn render(
+        &mut self,
+        engine: &AnnotationEngine,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+    ) -> Result<()> {
+        let w = self.width as f32;
+        let h = self.height as f32;
+
+        unsafe {
+            self.d2d_context.BeginDraw();
+            self.render_scene_onto_context(
+                &self.d2d_context,
+                w,
+                h,
+                None,
+                false,
+                false,
+                engine,
+                effects,
+                mon,
+            )?;
+            self.d2d_context.EndDraw(None, None)?;
+            let _ = self.swap_chain.Present(0, DXGI_PRESENT(0));
+            Ok(())
+        }
+    }
+
+    /// Renders an offscreen composite screenshot (`width x height` matching `source_rect_local` or `mon`)
+    /// and reads back BGRA pixels into `CapturedFrame`.
+    pub fn render_screenshot_frame(
+        &mut self,
+        source_rect_local: Option<(f32, f32, f32, f32)>,
+        use_window_bitmap: bool,
+        engine: &AnnotationEngine,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+    ) -> Result<CapturedFrame> {
+        let (sx, sy, out_w, out_h) = match source_rect_local {
+            Some((x, y, w, h)) => (x, y, w.round().max(1.0) as u32, h.round().max(1.0) as u32),
+            None => (0.0, 0.0, mon.width.max(1) as u32, mon.height.max(1) as u32),
+        };
+
+        unsafe {
+            let rt_desc = D3D11_TEXTURE2D_DESC {
+                Width: out_w,
+                Height: out_h,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+                CPUAccessFlags: 0,
+                MiscFlags: 0,
+            };
+            let mut rt_tex: Option<ID3D11Texture2D> = None;
+            self.d3d_device
+                .CreateTexture2D(&rt_desc, None, Some(&mut rt_tex))?;
+            let rt_tex = rt_tex.expect("screenshot RT texture created");
+
+            let surface: IDXGISurface = rt_tex.cast()?;
+            let bmp_props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                ..Default::default()
+            };
+            let rt_bmp = self
+                .d2d_context
+                .CreateBitmapFromDxgiSurface(&surface, Some(&bmp_props))?;
+
+            self.d2d_context.SetTarget(&rt_bmp);
+            self.d2d_context.BeginDraw();
+            let draw_res = self.render_scene_onto_context(
+                &self.d2d_context,
+                out_w as f32,
+                out_h as f32,
+                Some((sx, sy, out_w as f32, out_h as f32)),
+                use_window_bitmap,
+                true,
+                engine,
+                effects,
+                mon,
+            );
+            let end_res = self.d2d_context.EndDraw(None, None);
+            if let Some(prev) = self.target_bitmap.as_ref() {
+                self.d2d_context.SetTarget(prev);
+            } else {
+                self.d2d_context.SetTarget(None);
+            }
+            draw_res?;
+            end_res?;
+
+            let stg_desc = D3D11_TEXTURE2D_DESC {
+                Width: out_w,
+                Height: out_h,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_STAGING,
+                BindFlags: 0,
+                CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                MiscFlags: 0,
+            };
+            let mut stg_tex: Option<ID3D11Texture2D> = None;
+            self.d3d_device
+                .CreateTexture2D(&stg_desc, None, Some(&mut stg_tex))?;
+            let stg_tex = stg_tex.expect("staging texture created");
+            self.d3d_context.CopyResource(&stg_tex, &rt_tex);
+
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            self.d3d_context
+                .Map(&stg_tex, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+
+            let row_bytes = (out_w as usize) * 4;
+            let mut bgra = vec![0u8; row_bytes * (out_h as usize)];
+            let src_ptr = mapped.pData.cast::<u8>();
+            let pitch = mapped.RowPitch as usize;
+            for y in 0..out_h as usize {
+                let src_row = std::slice::from_raw_parts(src_ptr.add(y * pitch), row_bytes);
+                let dst_row = &mut bgra[y * row_bytes..(y + 1) * row_bytes];
+                dst_row.copy_from_slice(src_row);
+                for px in dst_row.chunks_exact_mut(4) {
+                    px[3] = 255;
+                }
+            }
+            self.d3d_context.Unmap(&stg_tex, 0);
+
+            Ok(CapturedFrame {
+                width: out_w,
+                height: out_h,
+                bgra_premul: bgra,
+            })
+        }
+    }
+
+    /// Unified 4-layer GPU compositor shared by OverlayWindow (`source_rect_local == None`),
+    /// LiveOutputWindow (`Some((sx, sy, sw, sh))`), and offscreen Screenshot.
+    #[allow(clippy::too_many_arguments)]
+    pub unsafe fn render_scene_onto_context(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        out_w: f32,
+        out_h: f32,
+        source_rect_local: Option<(f32, f32, f32, f32)>,
+        use_window_bitmap: bool,
+        opaque_composite: bool,
+        engine: &AnnotationEngine,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+    ) -> Result<()> {
+        let mon_w = mon.width.max(1) as f32;
+        let mon_h = mon.height.max(1) as f32;
+
+        if opaque_composite {
+            ctx.Clear(Some(&D2D1_COLOR_F {
+                r: 0.05,
+                g: 0.05,
+                b: 0.07,
+                a: 1.0,
+            }));
+        } else {
+            ctx.Clear(Some(&D2D1_COLOR_F {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.0,
+            }));
+        }
+
+        let (base_mtx, clip_rect) = if let Some((sx, sy, sw, sh)) = source_rect_local {
+            let vp = compute_aspect_fit_viewport(sw, sh, out_w, out_h);
+            let mtx = Matrix3x2 {
+                M11: vp.scale,
+                M12: 0.0,
+                M21: 0.0,
+                M22: vp.scale,
+                M31: vp.dst_x - sx * vp.scale,
+                M32: vp.dst_y - sy * vp.scale,
+            };
+            let clip = D2D_RECT_F {
+                left: vp.dst_x,
+                top: vp.dst_y,
+                right: vp.dst_x + vp.dst_w,
+                bottom: vp.dst_y + vp.dst_h,
+            };
+            ctx.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            (mtx, Some(clip))
+        } else {
+            (identity_matrix(), None)
+        };
+
+        ctx.SetTransform(&base_mtx);
+
+        // Layer 0 & 1: Base image + Zoom
+        self.draw_backdrop_and_zoom_layer(
+            ctx,
+            base_mtx,
+            source_rect_local,
+            use_window_bitmap,
+            opaque_composite,
+            effects,
+            mon,
+            mon_w,
+            mon_h,
+        )?;
+
+        // Layer 2: Spotlight dimming mask
+        if effects.spotlight_enabled || effects.draft_spotlight.is_some() {
+            ctx.SetTransform(&base_mtx);
+            self.draw_spotlight_layer(ctx, effects, mon, mon_w, mon_h)?;
+        }
+
+        // Layer 3: Vector annotations mapped into active Zoom view space
+        self.draw_annotations_layer(ctx, base_mtx, engine, effects, mon, mon_w, mon_h)?;
+
+        // Layer 1b: Local magnifier lens outer chrome
+        if effects.zoom_mode == ZoomMode::LocalLens {
+            ctx.SetTransform(&base_mtx);
+            self.draw_lens_chrome(ctx, effects, mon)?;
+        }
+
+        ctx.SetTransform(&identity_matrix());
+        if clip_rect.is_some() {
+            ctx.PopAxisAlignedClip();
+        }
+        Ok(())
+    }
+
+    unsafe fn draw_all_annotations(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        engine: &AnnotationEngine,
+        w: f32,
+        h: f32,
+        dpi_scale: f32,
+    ) -> Result<()> {
+        for item in engine.items() {
+            self.draw_item(ctx, item, w, h, dpi_scale)?;
+        }
+        if let Some(draft) = engine.draft() {
+            self.draw_item(ctx, draft, w, h, dpi_scale)?;
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn draw_annotations_layer(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        base_mtx: Matrix3x2,
+        engine: &AnnotationEngine,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+        w: f32,
+        h: f32,
+    ) -> Result<()> {
+        if engine.items().is_empty() && engine.draft().is_none() {
+            return Ok(());
+        }
+        let dpi_scale = mon.dpi_scale;
+
+        match effects.zoom_mode {
+            ZoomMode::Off => {
+                ctx.SetTransform(&base_mtx);
+                self.draw_all_annotations(ctx, engine, w, h, dpi_scale)?;
+            }
+            ZoomMode::Fullscreen => {
+                let t = fullscreen_transform(mon, effects);
+                ctx.SetTransform(&mul_matrix(t.to_d2d_matrix(), base_mtx));
+                self.draw_all_annotations(ctx, engine, w, h, dpi_scale)?;
+                ctx.SetTransform(&base_mtx);
+            }
+            ZoomMode::LocalLens => {
+                let (dest, _src, t) = lens_transform(mon, effects);
+                let dst_rect = dest.to_d2d_rect();
+                let lens_geo = self.build_lens_geometry(dst_rect, effects.lens_shape, dpi_scale)?;
+
+                // Pass A: 1.0x annotations strictly OUTSIDE the lens
+                let screen_geo = self.d2d_factory.CreateRectangleGeometry(&D2D_RECT_F {
+                    left: 0.0,
+                    top: 0.0,
+                    right: w,
+                    bottom: h,
+                })?;
+                let outside_geo = self.d2d_factory.CreatePathGeometry()?;
+                let sink = outside_geo.Open()?;
+                screen_geo.CombineWithGeometry(
+                    &lens_geo,
+                    D2D1_COMBINE_MODE_EXCLUDE,
+                    None,
+                    0.25,
+                    &sink,
+                )?;
+                sink.Close()?;
+
+                ctx.SetTransform(&base_mtx);
+                let out_layer = ctx.CreateLayer(None)?;
+                let mut out_params = D2D1_LAYER_PARAMETERS1::default();
+                out_params.contentBounds = D2D_RECT_F {
+                    left: 0.0,
+                    top: 0.0,
+                    right: w,
+                    bottom: h,
+                };
+                out_params.geometricMask = ManuallyDrop::new(Some(outside_geo.into()));
+                out_params.opacity = 1.0;
+                out_params.maskTransform.M11 = 1.0;
+                out_params.maskTransform.M22 = 1.0;
+                ctx.PushLayer(&out_params, &out_layer);
+                self.draw_all_annotations(ctx, engine, w, h, dpi_scale)?;
+                ctx.PopLayer();
+                let _ = ManuallyDrop::into_inner(out_params.geometricMask);
+
+                // Pass B: Magnified annotations strictly INSIDE the lens
+                let in_layer = ctx.CreateLayer(None)?;
+                let mut in_params = D2D1_LAYER_PARAMETERS1::default();
+                in_params.contentBounds = dst_rect;
+                in_params.geometricMask = ManuallyDrop::new(Some(lens_geo));
+                in_params.opacity = 1.0;
+                in_params.maskTransform.M11 = 1.0;
+                in_params.maskTransform.M22 = 1.0;
+                ctx.PushLayer(&in_params, &in_layer);
+                ctx.SetTransform(&mul_matrix(t.to_d2d_matrix(), base_mtx));
+                self.draw_all_annotations(ctx, engine, w, h, dpi_scale)?;
+                ctx.SetTransform(&base_mtx);
+                ctx.PopLayer();
+                let _ = ManuallyDrop::into_inner(in_params.geometricMask);
+            }
+        }
+        Ok(())
+    }
+
+    unsafe fn build_lens_geometry(
+        &self,
+        dst_rect: D2D_RECT_F,
+        shape: LensShape,
+        dpi_scale: f32,
+    ) -> Result<ID2D1Geometry> {
+        match shape {
+            LensShape::Circle => {
+                let cx = (dst_rect.left + dst_rect.right) * 0.5;
+                let cy = (dst_rect.top + dst_rect.bottom) * 0.5;
+                let rx = (dst_rect.right - dst_rect.left) * 0.5;
+                let ry = (dst_rect.bottom - dst_rect.top) * 0.5;
+                Ok(self
+                    .d2d_factory
+                    .CreateEllipseGeometry(&D2D1_ELLIPSE {
+                        point: D2D_POINT_2F { x: cx, y: cy },
+                        radiusX: rx,
+                        radiusY: ry,
+                    })?
+                    .into())
+            }
+            LensShape::RoundedRect => {
+                let r = 12.0 * dpi_scale;
+                Ok(self
+                    .d2d_factory
+                    .CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT {
+                        rect: dst_rect,
+                        radiusX: r,
+                        radiusY: r,
+                    })?
+                    .into())
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn draw_backdrop_and_zoom_layer(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        base_mtx: Matrix3x2,
+        source_rect_local: Option<(f32, f32, f32, f32)>,
+        use_window_bitmap: bool,
+        opaque_composite: bool,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+        w: f32,
+        h: f32,
+    ) -> Result<()> {
+        let rt: &ID2D1RenderTarget = ctx.into();
+
+        let (bmp_opt, full_dst): (Option<&ID2D1Bitmap1>, D2D_RECT_F) = if use_window_bitmap {
+            let dst = if let Some((sx, sy, sw, sh)) = source_rect_local {
+                D2D_RECT_F {
+                    left: sx,
+                    top: sy,
+                    right: sx + sw,
+                    bottom: sy + sh,
+                }
+            } else {
+                D2D_RECT_F {
+                    left: 0.0,
+                    top: 0.0,
+                    right: w,
+                    bottom: h,
+                }
+            };
+            (self.window_bitmap.as_ref().map(|(_, _, b)| b), dst)
+        } else {
+            let bmp = if effects.freeze_enabled {
+                self.frozen_bitmap.as_ref()
+            } else {
+                self.dxgi_capturer
+                    .as_ref()
+                    .and_then(|c| c.bitmap())
+                    .or_else(|| self.snapshot_bitmap.as_ref().map(|(_, _, b)| b))
+            };
+            let dst = D2D_RECT_F {
+                left: 0.0,
+                top: 0.0,
+                right: w,
+                bottom: h,
+            };
+            (bmp, dst)
+        };
+
+        let Some(bmp) = bmp_opt else {
+            return Ok(());
+        };
+
+        let draw_base = effects.freeze_enabled || opaque_composite;
+
+        match effects.zoom_mode {
+            ZoomMode::Off => {
+                if draw_base {
+                    ctx.SetTransform(&base_mtx);
+                    rt.DrawBitmap(
+                        bmp,
+                        Some(&full_dst),
+                        1.0,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        None,
+                    );
+                }
+            }
+            ZoomMode::Fullscreen => {
+                let t = fullscreen_transform(mon, effects);
+                ctx.SetTransform(&mul_matrix(t.to_d2d_matrix(), base_mtx));
+                rt.DrawBitmap(
+                    bmp,
+                    Some(&full_dst),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
+                ctx.SetTransform(&base_mtx);
+            }
+            ZoomMode::LocalLens => {
+                if draw_base {
+                    ctx.SetTransform(&base_mtx);
+                    rt.DrawBitmap(
+                        bmp,
+                        Some(&full_dst),
+                        1.0,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        None,
+                    );
+                }
+
+                let (dest, _src, t) = lens_transform(mon, effects);
+                let dst_rect = dest.to_d2d_rect();
+                let mask_geo =
+                    self.build_lens_geometry(dst_rect, effects.lens_shape, mon.dpi_scale)?;
+
+                ctx.SetTransform(&base_mtx);
+                let layer = ctx.CreateLayer(None)?;
+                let mut params = D2D1_LAYER_PARAMETERS1::default();
+                params.contentBounds = dst_rect;
+                params.geometricMask = ManuallyDrop::new(Some(mask_geo));
+                params.opacity = 1.0;
+                params.maskTransform.M11 = 1.0;
+                params.maskTransform.M22 = 1.0;
+                ctx.PushLayer(&params, &layer);
+                ctx.SetTransform(&mul_matrix(t.to_d2d_matrix(), base_mtx));
+                rt.DrawBitmap(
+                    bmp,
+                    Some(&full_dst),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
+                ctx.SetTransform(&base_mtx);
+                ctx.PopLayer();
+                let _ = ManuallyDrop::into_inner(params.geometricMask);
+            }
+        }
+
+        Ok(())
+    }
+
+    unsafe fn draw_lens_chrome(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+    ) -> Result<()> {
+        let (dest, _, _) = lens_transform(mon, effects);
+        let left = dest.left;
+        let top = dest.top;
+        let right = dest.right;
+        let bottom = dest.bottom;
+
+        let shadow_brush = ctx.CreateSolidColorBrush(
+            &D2D1_COLOR_F {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.55,
+            },
+            None,
+        )?;
+        let accent_brush = ctx.CreateSolidColorBrush(
+            &D2D1_COLOR_F {
+                r: 0.22,
+                g: 0.74,
+                b: 0.97,
+                a: 0.95,
+            },
+            None,
+        )?;
+
+        let outer_w = 5.0 * mon.dpi_scale;
+        let inner_w = 2.5 * mon.dpi_scale;
+
+        match effects.lens_shape {
+            LensShape::Circle => {
+                let ellipse = D2D1_ELLIPSE {
+                    point: D2D_POINT_2F {
+                        x: (left + right) * 0.5,
+                        y: (top + bottom) * 0.5,
+                    },
+                    radiusX: ((right - left) * 0.5 - 1.5 * mon.dpi_scale).max(4.0),
+                    radiusY: ((bottom - top) * 0.5 - 1.5 * mon.dpi_scale).max(4.0),
+                };
+                ctx.DrawEllipse(&ellipse, &shadow_brush, outer_w, &self.stroke_style);
+                ctx.DrawEllipse(&ellipse, &accent_brush, inner_w, &self.stroke_style);
+            }
+            LensShape::RoundedRect => {
+                let inset = 1.5 * mon.dpi_scale;
+                let r = 12.0 * mon.dpi_scale;
+                let rr = D2D1_ROUNDED_RECT {
+                    rect: D2D_RECT_F {
+                        left: left + inset,
+                        top: top + inset,
+                        right: right - inset,
+                        bottom: bottom - inset,
+                    },
+                    radiusX: r,
+                    radiusY: r,
+                };
+                ctx.DrawRoundedRectangle(&rr, &shadow_brush, outer_w, &self.stroke_style);
+                ctx.DrawRoundedRectangle(&rr, &accent_brush, inner_w, &self.stroke_style);
+            }
+        }
+        Ok(())
+    }
+
+    unsafe fn draw_spotlight_layer(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        effects: &EffectState,
+        mon: &MonitorInfo,
+        w: f32,
+        h: f32,
+    ) -> Result<()> {
+        let dpi = mon.dpi_scale;
+        let dim_alpha = effects.spotlight_opacity.clamp(0.15, 0.95);
+        let feather = (effects.spotlight_feather * dpi).clamp(0.0, 140.0);
+
+        let box_rect: Option<NormRect> = if effects.draft_spotlight.is_some() {
+            effects.draft_spotlight
+        } else if effects.spotlight_locked {
+            effects.fixed_spotlight
+        } else {
+            None
+        };
+
+        let (cx, cy, rx, ry) = if let Some(nr) = box_rect {
+            let (nx1, ny1, nx2, ny2) = nr.min_max();
+            let x1 = nx1 * w;
+            let y1 = ny1 * h;
+            let x2 = nx2 * w;
+            let y2 = ny2 * h;
+            (
+                (x1 + x2) * 0.5,
+                (y1 + y2) * 0.5,
+                ((x2 - x1) * 0.5).max(16.0),
+                ((y2 - y1) * 0.5).max(16.0),
+            )
+        } else {
+            let cx = effects.cursor_norm.0 * w;
+            let cy = effects.cursor_norm.1 * h;
+            let base_r = (effects.spotlight_radius * dpi).max(32.0);
+            match effects.spotlight_shape {
+                SpotlightShape::Circle => (cx, cy, base_r, base_r),
+                SpotlightShape::Rect => (cx, cy, base_r * 1.35, base_r * 0.9),
+            }
+        };
+
+        let selecting = effects.draft_spotlight.is_some();
+        let rim_color = if selecting {
+            D2D1_COLOR_F {
+                r: 0.22,
+                g: 0.74,
+                b: 0.97,
+                a: 0.95,
+            }
+        } else {
+            D2D1_COLOR_F {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 0.22,
+            }
+        };
+        let rim_brush = ctx.CreateSolidColorBrush(&rim_color, None)?;
+
+        match effects.spotlight_shape {
+            SpotlightShape::Circle => {
+                let outer_rx = rx + feather;
+                let outer_ry = ry + feather;
+                let inner_stop = if outer_rx > 1.0 {
+                    (rx / outer_rx).clamp(0.0, 0.999)
+                } else {
+                    0.95
+                };
+                let stops = [
+                    D2D1_GRADIENT_STOP {
+                        position: 0.0,
+                        color: D2D1_COLOR_F {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.0,
+                        },
+                    },
+                    D2D1_GRADIENT_STOP {
+                        position: inner_stop,
+                        color: D2D1_COLOR_F {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.0,
+                        },
+                    },
+                    D2D1_GRADIENT_STOP {
+                        position: 1.0,
+                        color: D2D1_COLOR_F {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: dim_alpha,
+                        },
+                    },
+                ];
+                let rt: &ID2D1RenderTarget = ctx.into();
+                let stop_col = rt.CreateGradientStopCollection(
+                    &stops,
+                    D2D1_GAMMA_2_2,
+                    D2D1_EXTEND_MODE_CLAMP,
+                )?;
+                let grad_props = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                    center: D2D_POINT_2F { x: cx, y: cy },
+                    gradientOriginOffset: D2D_POINT_2F { x: 0.0, y: 0.0 },
+                    radiusX: outer_rx,
+                    radiusY: outer_ry,
+                };
+                let radial_brush =
+                    ctx.CreateRadialGradientBrush(&grad_props, None, &stop_col)?;
+                ctx.FillRectangle(
+                    &D2D_RECT_F {
+                        left: 0.0,
+                        top: 0.0,
+                        right: w,
+                        bottom: h,
+                    },
+                    &radial_brush,
+                );
+
+                let rim_ellipse = D2D1_ELLIPSE {
+                    point: D2D_POINT_2F { x: cx, y: cy },
+                    radiusX: rx,
+                    radiusY: ry,
+                };
+                ctx.DrawEllipse(
+                    &rim_ellipse,
+                    &rim_brush,
+                    if selecting { 2.5 * dpi } else { 1.5 * dpi },
+                    &self.stroke_style,
+                );
+            }
+            SpotlightShape::Rect => {
+                let outer_screen = self.d2d_factory.CreateRectangleGeometry(&D2D_RECT_F {
+                    left: 0.0,
+                    top: 0.0,
+                    right: w,
+                    bottom: h,
+                })?;
+
+                let corner = 12.0 * dpi;
+                let hole_rect = D2D_RECT_F {
+                    left: cx - rx - feather,
+                    top: cy - ry - feather,
+                    right: cx + rx + feather,
+                    bottom: cy + ry + feather,
+                };
+                let hole_geo =
+                    self.d2d_factory
+                        .CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT {
+                            rect: hole_rect,
+                            radiusX: corner + feather * 0.35,
+                            radiusY: corner + feather * 0.35,
+                        })?;
+
+                let combined = self.d2d_factory.CreatePathGeometry()?;
+                let sink = combined.Open()?;
+                outer_screen.CombineWithGeometry(
+                    &hole_geo,
+                    D2D1_COMBINE_MODE_EXCLUDE,
+                    None,
+                    0.25,
+                    &sink,
+                )?;
+                sink.Close()?;
+
+                let dim_brush = ctx.CreateSolidColorBrush(
+                    &D2D1_COLOR_F {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: dim_alpha,
+                    },
+                    None,
+                )?;
+                ctx.FillGeometry(&combined, &dim_brush, None);
+
+                if feather > 2.0 {
+                    let steps = 10;
+                    let step_w = (feather / steps as f32) + 1.2;
+                    for i in 0..steps {
+                        let t = (i as f32 + 0.5) / steps as f32;
+                        let smooth = t * t * (3.0 - 2.0 * t);
+                        let expand = feather * t;
+                        let band_brush = ctx.CreateSolidColorBrush(
+                            &D2D1_COLOR_F {
+                                r: 0.0,
+                                g: 0.0,
+                                b: 0.0,
+                                a: dim_alpha * smooth,
+                            },
+                            None,
+                        )?;
+                        let rr = D2D1_ROUNDED_RECT {
+                            rect: D2D_RECT_F {
+                                left: cx - rx - expand,
+                                top: cy - ry - expand,
+                                right: cx + rx + expand,
+                                bottom: cy + ry + expand,
+                            },
+                            radiusX: corner + expand * 0.35,
+                            radiusY: corner + expand * 0.35,
+                        };
+                        ctx.DrawRoundedRectangle(&rr, &band_brush, step_w, &self.stroke_style);
+                    }
+                }
+
+                let inner_rr = D2D1_ROUNDED_RECT {
+                    rect: D2D_RECT_F {
+                        left: cx - rx,
+                        top: cy - ry,
+                        right: cx + rx,
+                        bottom: cy + ry,
+                    },
+                    radiusX: corner,
+                    radiusY: corner,
+                };
+                ctx.DrawRoundedRectangle(
+                    &inner_rr,
+                    &rim_brush,
+                    if selecting { 2.5 * dpi } else { 1.5 * dpi },
+                    &self.stroke_style,
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    unsafe fn draw_item(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        item: &AnnotationItem,
+        w: f32,
+        h: f32,
+        dpi_scale: f32,
+    ) -> Result<()> {
+        let stroke = (item.stroke_width * dpi_scale).max(1.0);
+        let color = to_d2d_color(item.color);
+        let brush = ctx.CreateSolidColorBrush(&color, None)?;
+
+        match &item.shape {
+            AnnotationShape::Freehand {
+                points,
+                is_highlighter,
+            } => {
+                if points.is_empty() {
+                    return Ok(());
+                }
+                let geometry = self.build_smooth_path(points, w, h)?;
+                if *is_highlighter {
+                    let layer = ctx.CreateLayer(None)?;
+                    let mut params = D2D1_LAYER_PARAMETERS1::default();
+                    params.contentBounds = D2D_RECT_F {
+                        left: 0.0,
+                        top: 0.0,
+                        right: w,
+                        bottom: h,
+                    };
+                    params.opacity = HIGHLIGHTER_OPACITY;
+                    params.maskTransform.M11 = 1.0;
+                    params.maskTransform.M22 = 1.0;
+                    ctx.PushLayer(&params, &layer);
+                    ctx.DrawGeometry(&geometry, &brush, stroke, &self.stroke_style);
+                    ctx.PopLayer();
+                } else {
+                    ctx.DrawGeometry(&geometry, &brush, stroke, &self.stroke_style);
+                }
+            }
+            AnnotationShape::Line { start, end } => {
+                let (x1, y1) = start.to_px(w, h);
+                let (x2, y2) = end.to_px(w, h);
+                ctx.DrawLine(
+                    D2D_POINT_2F { x: x1, y: y1 },
+                    D2D_POINT_2F { x: x2, y: y2 },
+                    &brush,
+                    stroke,
+                    &self.stroke_style,
+                );
+            }
+            AnnotationShape::Arrow { start, end } => {
+                let (x1, y1) = start.to_px(w, h);
+                let (x2, y2) = end.to_px(w, h);
+                self.draw_arrow(ctx, x1, y1, x2, y2, &brush, stroke)?;
+            }
+            AnnotationShape::Rect { start, end } => {
+                let (x1, y1) = start.to_px(w, h);
+                let (x2, y2) = end.to_px(w, h);
+                let rect = D2D_RECT_F {
+                    left: x1.min(x2),
+                    top: y1.min(y2),
+                    right: x1.max(x2),
+                    bottom: y1.max(y2),
+                };
+                ctx.DrawRectangle(&rect, &brush, stroke, &self.stroke_style);
+            }
+            AnnotationShape::Ellipse { start, end } => {
+                let (x1, y1) = start.to_px(w, h);
+                let (x2, y2) = end.to_px(w, h);
+                let ellipse = D2D1_ELLIPSE {
+                    point: D2D_POINT_2F {
+                        x: (x1 + x2) * 0.5,
+                        y: (y1 + y2) * 0.5,
+                    },
+                    radiusX: ((x2 - x1) * 0.5).abs(),
+                    radiusY: ((y2 - y1) * 0.5).abs(),
+                };
+                ctx.DrawEllipse(&ellipse, &brush, stroke, &self.stroke_style);
+            }
+        }
+        Ok(())
+    }
+
+    unsafe fn build_smooth_path(
+        &self,
+        points: &[crate::engine::annotation::NormPoint],
+        w: f32,
+        h: f32,
+    ) -> Result<windows::Win32::Graphics::Direct2D::ID2D1PathGeometry> {
+        let geometry = self.d2d_factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        let (x0, y0) = points[0].to_px(w, h);
+        sink.BeginFigure(D2D_POINT_2F { x: x0, y: y0 }, D2D1_FIGURE_BEGIN_HOLLOW);
+
+        if points.len() == 2 {
+            let (x1, y1) = points[1].to_px(w, h);
+            sink.AddLine(D2D_POINT_2F { x: x1, y: y1 });
+        } else if points.len() > 2 {
+            for i in 1..points.len() - 1 {
+                let (cx, cy) = points[i].to_px(w, h);
+                let (nx, ny) = points[i + 1].to_px(w, h);
+                let mid_x = (cx + nx) * 0.5;
+                let mid_y = (cy + ny) * 0.5;
+                sink.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT {
+                    point1: D2D_POINT_2F { x: cx, y: cy },
+                    point2: D2D_POINT_2F { x: mid_x, y: mid_y },
+                });
+            }
+            let (lx, ly) = points[points.len() - 1].to_px(w, h);
+            sink.AddLine(D2D_POINT_2F { x: lx, y: ly });
+        }
+
+        sink.EndFigure(D2D1_FIGURE_END_OPEN);
+        sink.Close()?;
+        Ok(geometry.into())
+    }
+
+    unsafe fn draw_arrow(
+        &self,
+        ctx: &ID2D1DeviceContext,
+        x1: f32,
+        y1: f32,
+        x2: f32,
+        y2: f32,
+        brush: &windows::Win32::Graphics::Direct2D::ID2D1SolidColorBrush,
+        stroke: f32,
+    ) -> Result<()> {
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 2.0 {
+            return Ok(());
+        }
+
+        let head_len = (stroke * 3.6).clamp(12.0, 36.0).min(len * 0.55);
+        let head_half_w = head_len * 0.45;
+        let ux = dx / len;
+        let uy = dy / len;
+
+        let shaft_end_x = x2 - ux * (head_len * 0.65);
+        let shaft_end_y = y2 - uy * (head_len * 0.65);
+        ctx.DrawLine(
+            D2D_POINT_2F { x: x1, y: y1 },
+            D2D_POINT_2F {
+                x: shaft_end_x,
+                y: shaft_end_y,
+            },
+            brush,
+            stroke,
+            &self.stroke_style,
+        );
+
+        let base_x = x2 - ux * head_len;
+        let base_y = y2 - uy * head_len;
+        let px = -uy * head_half_w;
+        let py = ux * head_half_w;
+
+        let geometry = self.d2d_factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        sink.BeginFigure(D2D_POINT_2F { x: x2, y: y2 }, D2D1_FIGURE_BEGIN_FILLED);
+        sink.AddLine(D2D_POINT_2F {
+            x: base_x + px,
+            y: base_y + py,
+        });
+        sink.AddLine(D2D_POINT_2F {
+            x: base_x - px,
+            y: base_y - py,
+        });
+        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink.Close()?;
+        ctx.FillGeometry(&geometry, brush, None);
+        Ok(())
+    }
+}
+
+fn to_d2d_color(c: ColorRgba) -> D2D1_COLOR_F {
+    D2D1_COLOR_F {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: c.a,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aspect_fit_viewport_centers_9x16_inside_16x9_output() {
+        let vp = compute_aspect_fit_viewport(540.0, 960.0, 1280.0, 720.0);
+        assert!((vp.dst_h - 720.0).abs() < 1e-3);
+        assert!((vp.dst_w - 405.0).abs() < 1e-3);
+        assert!((vp.dst_x - 437.5).abs() < 1e-3);
+        assert!((vp.dst_y - 0.0).abs() < 1e-3);
+    }
+}

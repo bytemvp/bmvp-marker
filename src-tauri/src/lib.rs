@@ -1,0 +1,623 @@
+mod config;
+mod engine;
+mod state;
+
+use crate::config::settings::config_dir;
+use crate::engine::windows::{apply_toolbar_no_activate, set_window_exclude_from_capture};
+use crate::state::{
+    EngineCommand, LensShape, LiveShareMode, MonitorInfo, RegionAspectPreset, SharedAppState,
+    SpotlightShape, ToolKind, UiStateSnapshot, ZoomCaptureMode, ZoomMode,
+};
+use std::sync::Arc;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent};
+use windows::Win32::Foundation::HWND;
+
+#[tauri::command]
+fn get_state(state: State<'_, Arc<SharedAppState>>) -> UiStateSnapshot {
+    state.ui.read().clone()
+}
+
+#[tauri::command]
+fn set_drawing_mode(state: State<'_, Arc<SharedAppState>>, enabled: bool) {
+    state.send_cmd(EngineCommand::SetDrawingMode(enabled));
+}
+
+#[tauri::command]
+fn set_tool(state: State<'_, Arc<SharedAppState>>, tool: ToolKind) {
+    state.send_cmd(EngineCommand::SetTool(tool));
+}
+
+#[tauri::command]
+fn set_color(state: State<'_, Arc<SharedAppState>>, color_hex: String) {
+    state.send_cmd(EngineCommand::SetColor(color_hex));
+}
+
+#[tauri::command]
+fn set_stroke_width(state: State<'_, Arc<SharedAppState>>, width: f32) {
+    state.send_cmd(EngineCommand::SetStrokeWidth(width));
+}
+
+#[tauri::command]
+fn set_highlighter_width(state: State<'_, Arc<SharedAppState>>, width: f32) {
+    state.send_cmd(EngineCommand::SetHighlighterWidth(width));
+}
+
+#[tauri::command]
+fn set_palette_color(state: State<'_, Arc<SharedAppState>>, index: usize, color_hex: String) {
+    state.send_cmd(EngineCommand::SetPaletteColor(index, color_hex));
+}
+
+#[tauri::command]
+fn reset_palette(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::ResetPalette);
+}
+
+#[tauri::command]
+fn set_auto_clear_on_click_through(state: State<'_, Arc<SharedAppState>>, enabled: bool) {
+    state.send_cmd(EngineCommand::SetAutoClear(enabled));
+}
+
+#[tauri::command]
+fn set_hide_toolbar_from_capture(
+    app: AppHandle,
+    state: State<'_, Arc<SharedAppState>>,
+    exclude: bool,
+) {
+    if let Some(win) = app.get_webview_window("toolbar") {
+        if let Ok(hwnd) = win.hwnd() {
+            set_window_exclude_from_capture(HWND(hwnd.0 as *mut _), exclude);
+        }
+    }
+    state.ui.write().hide_toolbar_from_capture = exclude;
+    state.config.write().hide_toolbar_from_capture = exclude;
+    let _ = state.config.read().save();
+    let snapshot = state.ui.read().clone();
+    let _ = app.emit("state-changed", snapshot);
+}
+
+#[tauri::command]
+fn set_toolbar_collapsed(app: AppHandle, state: State<'_, Arc<SharedAppState>>, collapsed: bool) {
+    state.ui.write().toolbar_collapsed = collapsed;
+    state.config.write().toolbar_collapsed = collapsed;
+    let _ = state.config.read().save();
+    let snapshot = state.ui.read().clone();
+    let _ = app.emit("state-changed", snapshot);
+}
+
+#[tauri::command]
+fn set_toolbar_orientation(
+    app: AppHandle,
+    state: State<'_, Arc<SharedAppState>>,
+    orientation: String,
+) {
+    let next = if orientation == "vertical" {
+        "vertical".to_string()
+    } else {
+        "horizontal".to_string()
+    };
+    state.ui.write().orientation = next.clone();
+    state.config.write().orientation = next;
+    let _ = state.config.read().save();
+    let snapshot = state.ui.read().clone();
+    let _ = app.emit("state-changed", snapshot);
+}
+
+#[tauri::command]
+fn undo(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::Undo);
+}
+
+#[tauri::command]
+fn redo(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::Redo);
+}
+
+#[tauri::command]
+fn clear_annotations(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::Clear);
+}
+
+#[tauri::command]
+fn select_monitor(state: State<'_, Arc<SharedAppState>>, monitor_id: usize) {
+    state.send_cmd(EngineCommand::SelectMonitor(monitor_id));
+}
+
+#[tauri::command]
+fn refresh_monitors(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::RefreshMonitors);
+}
+
+#[tauri::command]
+fn set_zoom_mode(state: State<'_, Arc<SharedAppState>>, mode: ZoomMode) {
+    state.send_cmd(EngineCommand::SetZoomMode(mode));
+}
+
+#[tauri::command]
+fn set_zoom_capture_mode(state: State<'_, Arc<SharedAppState>>, mode: ZoomCaptureMode) {
+    state.send_cmd(EngineCommand::SetZoomCaptureMode(mode));
+}
+
+#[tauri::command]
+fn refresh_zoom_snapshot(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::RefreshZoomSnapshot);
+}
+
+#[tauri::command]
+fn set_zoom_factor(state: State<'_, Arc<SharedAppState>>, factor: f32) {
+    state.send_cmd(EngineCommand::SetZoomFactor(factor));
+}
+
+#[tauri::command]
+fn step_zoom_factor(state: State<'_, Arc<SharedAppState>>, delta: f32) {
+    state.send_cmd(EngineCommand::StepZoomFactor(delta));
+}
+
+#[tauri::command]
+fn set_zoom_locked(state: State<'_, Arc<SharedAppState>>, locked: bool) {
+    state.send_cmd(EngineCommand::SetZoomLocked(locked));
+}
+
+#[tauri::command]
+fn set_lens_size(state: State<'_, Arc<SharedAppState>>, size: f32) {
+    state.send_cmd(EngineCommand::SetLensSize(size));
+}
+
+#[tauri::command]
+fn step_lens_size(state: State<'_, Arc<SharedAppState>>, delta: f32) {
+    state.send_cmd(EngineCommand::StepLensSize(delta));
+}
+
+#[tauri::command]
+fn set_lens_shape(state: State<'_, Arc<SharedAppState>>, shape: LensShape) {
+    state.send_cmd(EngineCommand::SetLensShape(shape));
+}
+
+#[tauri::command]
+fn set_freeze(state: State<'_, Arc<SharedAppState>>, enabled: bool) {
+    state.send_cmd(EngineCommand::SetFreeze(enabled));
+}
+
+#[tauri::command]
+fn set_spotlight_enabled(state: State<'_, Arc<SharedAppState>>, enabled: bool) {
+    state.send_cmd(EngineCommand::SetSpotlightEnabled(enabled));
+}
+
+#[tauri::command]
+fn set_spotlight_shape(state: State<'_, Arc<SharedAppState>>, shape: SpotlightShape) {
+    state.send_cmd(EngineCommand::SetSpotlightShape(shape));
+}
+
+#[tauri::command]
+fn start_spotlight_box_select(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::StartSpotlightBoxSelect);
+}
+
+#[tauri::command]
+fn unlock_spotlight(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::UnlockSpotlight);
+}
+
+#[tauri::command]
+fn set_spotlight_radius(state: State<'_, Arc<SharedAppState>>, radius: f32) {
+    state.send_cmd(EngineCommand::SetSpotlightRadius(radius));
+}
+
+#[tauri::command]
+fn set_spotlight_opacity(state: State<'_, Arc<SharedAppState>>, opacity: f32) {
+    state.send_cmd(EngineCommand::SetSpotlightOpacity(opacity));
+}
+
+#[tauri::command]
+fn set_spotlight_feather(state: State<'_, Arc<SharedAppState>>, feather: f32) {
+    state.send_cmd(EngineCommand::SetSpotlightFeather(feather));
+}
+
+#[tauri::command]
+fn set_live_share_mode(state: State<'_, Arc<SharedAppState>>, mode: LiveShareMode) {
+    state.send_cmd(EngineCommand::SetLiveShareMode(mode));
+}
+
+#[tauri::command]
+fn set_region_aspect(state: State<'_, Arc<SharedAppState>>, aspect: RegionAspectPreset) {
+    state.send_cmd(EngineCommand::SetRegionAspect(aspect));
+}
+
+#[tauri::command]
+fn set_region_preset_size(state: State<'_, Arc<SharedAppState>>, width: i32, height: i32) {
+    state.send_cmd(EngineCommand::SetRegionPresetSize(width, height));
+}
+
+#[tauri::command]
+fn refresh_window_list(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::RefreshWindowList);
+}
+
+#[tauri::command]
+fn bind_window(state: State<'_, Arc<SharedAppState>>, hwnd_raw: isize) {
+    state.send_cmd(EngineCommand::BindWindow(hwnd_raw));
+}
+
+#[tauri::command]
+fn send_live_output_to_bottom(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::SendLiveOutputToBottom);
+}
+
+#[tauri::command]
+fn reset_live_output_position(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::ResetLiveOutputPosition);
+}
+
+#[tauri::command]
+fn take_screenshot(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::TakeScreenshot);
+}
+
+#[tauri::command]
+fn open_screenshot_folder() {
+    let dir = crate::engine::screenshot::screenshot_output_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+}
+
+#[tauri::command]
+fn set_hotkey(state: State<'_, Arc<SharedAppState>>, action: String, combo: String) {
+    state.send_cmd(EngineCommand::SetHotkey(action, combo));
+}
+
+#[tauri::command]
+fn reset_hotkeys(state: State<'_, Arc<SharedAppState>>) {
+    state.send_cmd(EngineCommand::ResetHotkeys);
+}
+
+#[tauri::command]
+fn set_launch_at_startup(state: State<'_, Arc<SharedAppState>>, enabled: bool) {
+    state.send_cmd(EngineCommand::SetLaunchAtStartup(enabled));
+}
+
+#[tauri::command]
+fn reset_all_config(app: AppHandle, state: State<'_, Arc<SharedAppState>>) {
+    if let Some(win) = app.get_webview_window("toolbar") {
+        if let Ok(hwnd) = win.hwnd() {
+            set_window_exclude_from_capture(HWND(hwnd.0 as *mut _), true);
+        }
+    }
+    state.send_cmd(EngineCommand::ResetAllConfig);
+}
+
+#[tauri::command]
+fn reset_toolbar_position(app: AppHandle, state: State<'_, Arc<SharedAppState>>) {
+    apply_reset_toolbar_position(&app, &state);
+}
+
+#[tauri::command]
+fn open_config_folder() {
+    let dir = config_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+}
+
+fn is_position_on_monitors(monitors: &[MonitorInfo], x: i32, y: i32) -> bool {
+    if x < -10000 || y < -10000 {
+        return false;
+    }
+    if monitors.is_empty() {
+        return x >= 0 && y >= 0 && x < 1800 && y < 1000;
+    }
+    monitors.iter().any(|m| {
+        x >= m.x - 100 && x <= m.x + m.width - 40 && y >= m.y - 20 && y <= m.y + m.height - 40
+    })
+}
+
+fn apply_reset_toolbar_position(app: &AppHandle, shared: &Arc<SharedAppState>) {
+    if let Some(win) = app.get_webview_window("toolbar") {
+        let mon = {
+            let ui = shared.ui.read();
+            ui.monitors
+                .iter()
+                .find(|m| m.is_primary)
+                .or_else(|| ui.monitors.first())
+                .cloned()
+        };
+        let (x, y) = if let Some(m) = mon {
+            (m.x + ((m.width - 980) / 2).max(16), m.y + 18)
+        } else {
+            (180, 18)
+        };
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+        let _ = win.show();
+        shared.ui.write().toolbar_visible = true;
+        shared.config.write().toolbar_position = Some((x, y));
+        let _ = shared.config.read().save();
+        let snapshot = shared.ui.read().clone();
+        let _ = app.emit("state-changed", snapshot);
+    }
+}
+
+#[tauri::command]
+fn open_settings_window(app: AppHandle, state: State<'_, Arc<SharedAppState>>) {
+    if let Some(win) = app.get_webview_window("settings") {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.hide();
+            return;
+        }
+        state.send_cmd(EngineCommand::PrepareForSettings);
+        let _ = win.set_always_on_top(true);
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn close_settings_window(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.hide();
+    }
+}
+
+#[tauri::command]
+fn toggle_toolbar_visibility(app: AppHandle, state: State<'_, Arc<SharedAppState>>) {
+    if let Some(win) = app.get_webview_window("toolbar") {
+        let visible = win.is_visible().unwrap_or(true);
+        if visible {
+            let _ = win.hide();
+        } else {
+            let _ = win.show();
+        }
+        state.ui.write().toolbar_visible = !visible;
+        let snapshot = state.ui.read().clone();
+        let _ = app.emit("state-changed", snapshot);
+    }
+}
+
+fn setup_tray(app: &AppHandle, shared: Arc<SharedAppState>) -> tauri::Result<()> {
+    let toggle_toolbar_item =
+        MenuItem::with_id(app, "toggle_toolbar", "显示 / 隐藏工具条", true, None::<&str>)?;
+    let reset_toolbar_item =
+        MenuItem::with_id(app, "reset_toolbar", "重置工具条位置", true, None::<&str>)?;
+    let toggle_draw_item =
+        MenuItem::with_id(app, "toggle_draw", "切换 标注 / 穿透", true, None::<&str>)?;
+    let toggle_spotlight_item =
+        MenuItem::with_id(app, "toggle_spotlight", "开启 / 关闭聚光灯", true, None::<&str>)?;
+    let toggle_freeze_item =
+        MenuItem::with_id(app, "toggle_freeze", "画面定格 / 恢复", true, None::<&str>)?;
+    let toggle_live_output_item =
+        MenuItem::with_id(app, "toggle_live_output", "开启 / 关闭直播输出窗", true, None::<&str>)?;
+    let screenshot_item =
+        MenuItem::with_id(app, "screenshot", "一键带标注截图", true, None::<&str>)?;
+    let clear_item = MenuItem::with_id(app, "clear", "一键清屏", true, None::<&str>)?;
+    let settings_item =
+        MenuItem::with_id(app, "settings", "打开设置中心", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出程序", true, None::<&str>)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &toggle_toolbar_item,
+            &reset_toolbar_item,
+            &toggle_draw_item,
+            &toggle_spotlight_item,
+            &toggle_freeze_item,
+            &toggle_live_output_item,
+            &screenshot_item,
+            &clear_item,
+            &settings_item,
+            &quit_item,
+        ],
+    )?;
+
+    let icon = app.default_window_icon().cloned();
+    let shared_for_click = shared.clone();
+    let mut builder = TrayIconBuilder::new()
+        .menu(&menu)
+        .tooltip("BMVP Marker - 屏幕标注与直播共享")
+        .on_tray_icon_event(move |tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                if let Some(win) = app.get_webview_window("toolbar") {
+                    let _ = win.show();
+                    shared_for_click.ui.write().toolbar_visible = true;
+                    let snapshot = shared_for_click.ui.read().clone();
+                    let _ = app.emit("state-changed", snapshot);
+                }
+            }
+        })
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "toggle_toolbar" => {
+                if let Some(win) = app.get_webview_window("toolbar") {
+                    let visible = win.is_visible().unwrap_or(true);
+                    if visible {
+                        let _ = win.hide();
+                    } else {
+                        let _ = win.show();
+                    }
+                    shared.ui.write().toolbar_visible = !visible;
+                    let snapshot = shared.ui.read().clone();
+                    let _ = app.emit("state-changed", snapshot);
+                }
+            }
+            "reset_toolbar" => {
+                apply_reset_toolbar_position(app, &shared);
+            }
+            "toggle_draw" => {
+                let next = !shared.ui.read().drawing_mode;
+                shared.send_cmd(EngineCommand::SetDrawingMode(next));
+            }
+            "toggle_spotlight" => {
+                let next = !shared.ui.read().spotlight_enabled;
+                shared.send_cmd(EngineCommand::SetSpotlightEnabled(next));
+            }
+            "toggle_freeze" => {
+                let next = !shared.ui.read().freeze_enabled;
+                shared.send_cmd(EngineCommand::SetFreeze(next));
+            }
+            "toggle_live_output" => {
+                let cur = shared.ui.read().live_share_mode;
+                let next = if cur == LiveShareMode::Off {
+                    LiveShareMode::Region
+                } else {
+                    LiveShareMode::Off
+                };
+                shared.send_cmd(EngineCommand::SetLiveShareMode(next));
+            }
+            "screenshot" => {
+                shared.send_cmd(EngineCommand::TakeScreenshot);
+            }
+            "clear" => {
+                shared.send_cmd(EngineCommand::Clear);
+            }
+            "settings" => {
+                shared.send_cmd(EngineCommand::PrepareForSettings);
+                if let Some(win) = app.get_webview_window("settings") {
+                    let _ = win.set_always_on_top(true);
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }
+            "quit" => {
+                let _ = shared.config.read().save();
+                shared.send_cmd(EngineCommand::Shutdown);
+                app.exit(0);
+            }
+            _ => {}
+        });
+
+    if let Some(ic) = icon {
+        builder = builder.icon(ic);
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let shared = Arc::new(SharedAppState::new());
+    let shared_for_setup = shared.clone();
+    let shared_for_exit = shared.clone();
+
+    tauri::Builder::default()
+        .manage(shared)
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            set_drawing_mode,
+            set_tool,
+            set_color,
+            set_stroke_width,
+            set_highlighter_width,
+            set_palette_color,
+            reset_palette,
+            set_auto_clear_on_click_through,
+            set_hide_toolbar_from_capture,
+            set_toolbar_collapsed,
+            set_toolbar_orientation,
+            undo,
+            redo,
+            clear_annotations,
+            select_monitor,
+            refresh_monitors,
+            set_zoom_mode,
+            set_zoom_capture_mode,
+            refresh_zoom_snapshot,
+            set_zoom_factor,
+            step_zoom_factor,
+            set_zoom_locked,
+            set_lens_size,
+            step_lens_size,
+            set_lens_shape,
+            set_freeze,
+            set_spotlight_enabled,
+            set_spotlight_shape,
+            start_spotlight_box_select,
+            unlock_spotlight,
+            set_spotlight_radius,
+            set_spotlight_opacity,
+            set_spotlight_feather,
+            set_live_share_mode,
+            set_region_aspect,
+            set_region_preset_size,
+            refresh_window_list,
+            bind_window,
+            send_live_output_to_bottom,
+            reset_live_output_position,
+            take_screenshot,
+            open_screenshot_folder,
+            set_hotkey,
+            reset_hotkeys,
+            set_launch_at_startup,
+            reset_all_config,
+            reset_toolbar_position,
+            open_config_folder,
+            open_settings_window,
+            close_settings_window,
+            toggle_toolbar_visibility,
+        ])
+        .setup(move |app| {
+            setup_tray(app.handle(), shared_for_setup.clone())?;
+            engine::start_overlay_engine(app.handle().clone(), shared_for_setup.clone());
+
+            if let Some(toolbar) = app.get_webview_window("toolbar") {
+                let _ = toolbar.set_focusable(false);
+                let hide_from_cap = shared_for_setup.config.read().hide_toolbar_from_capture;
+                if let Ok(hwnd) = toolbar.hwnd() {
+                    let raw = HWND(hwnd.0 as *mut _);
+                    shared_for_setup.set_toolbar_hwnd(hwnd.0 as isize);
+                    apply_toolbar_no_activate(raw);
+                    set_window_exclude_from_capture(raw, hide_from_cap);
+                }
+
+                let saved_pos = shared_for_setup.config.read().toolbar_position;
+                let mons = shared_for_setup.ui.read().monitors.clone();
+                if let Some((px, py)) = saved_pos {
+                    if is_position_on_monitors(&mons, px, py) {
+                        let _ = toolbar.set_position(PhysicalPosition::new(px, py));
+                    }
+                }
+
+                let shared_move = shared_for_setup.clone();
+                let last_save = std::sync::Mutex::new(std::time::Instant::now());
+                toolbar.on_window_event(move |event| {
+                    if let WindowEvent::Moved(pos) = event {
+                        if pos.x > -10000 && pos.y > -10000 {
+                            shared_move.config.write().toolbar_position = Some((pos.x, pos.y));
+                            if let Ok(mut guard) = last_save.lock() {
+                                if guard.elapsed() >= std::time::Duration::from_millis(350) {
+                                    *guard = std::time::Instant::now();
+                                    let _ = shared_move.config.read().save();
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            if let Some(settings) = app.get_webview_window("settings") {
+                if let Ok(hwnd) = settings.hwnd() {
+                    shared_for_setup.set_settings_hwnd(hwnd.0 as isize);
+                }
+                let settings_clone = settings.clone();
+                settings.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = settings_clone.hide();
+                    }
+                });
+            }
+
+            Ok(())
+        })
+        .on_window_event(move |_window, event| {
+            if let WindowEvent::Destroyed = event {
+                let _ = shared_for_exit.config.read().save();
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
