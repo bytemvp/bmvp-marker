@@ -1,6 +1,6 @@
 [package]
 name = "bmvp_marker"
-version = "0.1.2"
+version = "0.1.3"
 description = "Bandicam-inspired screen annotation and live-streaming overlay for Windows"
 authors = ["BMVP"]
 edition = "2021"
