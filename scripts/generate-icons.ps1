@@ -21,27 +21,16 @@ function New-RoundedRectPath {
     return $path
 }
 
-function New-BracketPath {
-    param([float]$CornerX, [float]$CornerY, [float]$Dx, [float]$Dy, [float]$Arm, [float]$Rad)
+function New-MarkerBarrelPath {
+    param([float]$X, [float]$Y, [float]$W, [float]$H, [float]$RLeft, [float]$RRight)
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $xEnd1 = $CornerX + $Dx * $Arm
-    $yEnd2 = $CornerY + $Dy * $Arm
-    $xArc = $CornerX + $Dx * $Rad
-    $yArc = $CornerY + $Dy * $Rad
-
-    $pStart = New-Object System.Drawing.PointF($CornerX, $yEnd2)
-    $pTurn1 = New-Object System.Drawing.PointF($CornerX, $yArc)
-    $pTurn2 = New-Object System.Drawing.PointF($xArc, $CornerY)
-    $pEnd = New-Object System.Drawing.PointF($xEnd1, $CornerY)
-
-    $path.AddLine($pStart, $pTurn1)
-    $path.AddBezier(
-        $pTurn1,
-        (New-Object System.Drawing.PointF($CornerX, $CornerY)),
-        (New-Object System.Drawing.PointF($CornerX, $CornerY)),
-        $pTurn2
-    )
-    $path.AddLine($pTurn2, $pEnd)
+    $dL = $RLeft * 2.0
+    $dR = $RRight * 2.0
+    $path.AddArc($X, $Y, $dL, $dL, 180, 90)
+    $path.AddArc($X + $W - $dR, $Y, $dR, $dR, 270, 90)
+    $path.AddArc($X + $W - $dR, $Y + $H - $dR, $dR, $dR, 0, 90)
+    $path.AddArc($X, $Y + $H - $dL, $dL, $dL, 90, 90)
+    $path.CloseFigure()
     return $path
 }
 
@@ -56,143 +45,80 @@ function Render-IconMaster {
     $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    $scale = 2.0 # 1024 -> 2048 coordinate space
-    $pad = if ($SmallVariant) { 36.0 * $scale } else { 48.0 * $scale }
+    $scale = 2.0 # 1024 -> 2048 supersampled space
+    $pad = if ($SmallVariant) { 32.0 * $scale } else { 48.0 * $scale }
     $boxW = $S - $pad * 2.0
-    $radius = if ($SmallVariant) { 235.0 * $scale } else { 220.0 * $scale }
+    $radius = if ($SmallVariant) { 236.0 * $scale } else { 224.0 * $scale }
 
-    # 1. Squircle dark gradient base
+    # 1. Minimalist deep charcoal-navy rounded square tile
     $bgPath = New-RoundedRectPath -X $pad -Y $pad -W $boxW -H $boxW -R $radius
     $bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        (New-Object System.Drawing.PointF(120, 80)),
-        (New-Object System.Drawing.PointF(1920, 1960)),
-        [System.Drawing.Color]::FromArgb(255, 11, 17, 32),
-        [System.Drawing.Color]::FromArgb(255, 24, 36, 66)
+        (New-Object System.Drawing.PointF((100.0 * $scale), (60.0 * $scale))),
+        (New-Object System.Drawing.PointF((920.0 * $scale), (960.0 * $scale))),
+        [System.Drawing.Color]::FromArgb(255, 30, 41, 59),
+        [System.Drawing.Color]::FromArgb(255, 11, 17, 32)
     )
+    $bgBrush.WrapMode = [System.Drawing.Drawing2D.WrapMode]::TileFlipXY
     $g.FillPath($bgBrush, $bgPath)
 
-    # Subtle ambient cyan highlight glow (large soft falloff so edge never clips)
-    $glowPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $glowPath.AddEllipse([float](-400), [float](-450), [float]2600, [float]2600)
-    $pgb = New-Object System.Drawing.Drawing2D.PathGradientBrush($glowPath)
-    $pgb.CenterPoint = New-Object System.Drawing.PointF(580, 440)
-    $pgb.CenterColor = [System.Drawing.Color]::FromArgb(44, 56, 189, 248)
-    $pgb.SurroundColors = @([System.Drawing.Color]::FromArgb(0, 56, 189, 248))
-    $g.SetClip($bgPath)
-    $g.FillRectangle($pgb, 0, 0, 2048, 2048)
-    $g.ResetClip()
-
-    # Subtle cyan/slate glass rim
-    $rimInset = $pad + 6.0 * $scale
-    $rimPath = New-RoundedRectPath -X $rimInset -Y $rimInset -W ($S - $rimInset * 2.0) -H ($S - $rimInset * 2.0) -R ($radius - 6.0 * $scale)
-    $rimBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        (New-Object System.Drawing.PointF(160, 160)),
-        (New-Object System.Drawing.PointF(1880, 1880)),
-        [System.Drawing.Color]::FromArgb(170, 56, 189, 248),
-        [System.Drawing.Color]::FromArgb(115, 14, 165, 233)
+    # 2. Coral-orange-red highlight stroke (subtle upward arc across bottom)
+    $strokePath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $strokePath.AddBezier(
+        (New-Object System.Drawing.PointF((216.0 * $scale), (774.0 * $scale))),
+        (New-Object System.Drawing.PointF((410.0 * $scale), (742.0 * $scale))),
+        (New-Object System.Drawing.PointF((614.0 * $scale), (742.0 * $scale))),
+        (New-Object System.Drawing.PointF((808.0 * $scale), (774.0 * $scale)))
     )
-    $rimW = if ($SmallVariant) { 18.0 * $scale } else { 12.0 * $scale }
-    $rimPen = New-Object System.Drawing.Pen($rimBrush, [float]$rimW)
-    $g.DrawPath($rimPen, $rimPath)
-
-    # 2. Viewfinder corner brackets (#38BDF8 -> #0EA5E9)
-    $margin = if ($SmallVariant) { 166.0 * $scale } else { 192.0 * $scale }
-    $far = $S - $margin
-    $arm = if ($SmallVariant) { 170.0 * $scale } else { 152.0 * $scale }
-    $cRad = if ($SmallVariant) { 64.0 * $scale } else { 56.0 * $scale }
-    $fWidth = if ($SmallVariant) { 66.0 * $scale } else { 44.0 * $scale }
-
-    $frameBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        (New-Object System.Drawing.PointF($margin, $margin)),
-        (New-Object System.Drawing.PointF($far, $far)),
-        [System.Drawing.Color]::FromArgb(255, 56, 189, 248),
-        [System.Drawing.Color]::FromArgb(255, 14, 165, 233)
+    $strokeW = if ($SmallVariant) { 104.0 * $scale } else { 82.0 * $scale }
+    $strokeBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        (New-Object System.Drawing.PointF((200.0 * $scale), (760.0 * $scale))),
+        (New-Object System.Drawing.PointF((824.0 * $scale), (760.0 * $scale))),
+        [System.Drawing.Color]::FromArgb(255, 244, 63, 94),
+        [System.Drawing.Color]::FromArgb(255, 251, 146, 60)
     )
-    $framePen = New-Object System.Drawing.Pen($frameBrush, [float]$fWidth)
-    $framePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $framePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $framePen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    $strokeBrush.WrapMode = [System.Drawing.Drawing2D.WrapMode]::TileFlipXY
+    $strokePen = New-Object System.Drawing.Pen($strokeBrush, [float]$strokeW)
+    $strokePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $strokePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $g.DrawPath($strokePen, $strokePath)
 
-    $corners = @(
-        @($margin, $margin, 1.0, 1.0),
-        @($far, $margin, -1.0, 1.0),
-        @($margin, $far, 1.0, -1.0),
-        @($far, $far, -1.0, -1.0)
+    # 3. 45-degree angled crisp pure-white marker (barrel + gap + horizontal-edge chisel nib)
+    $gState = $g.Save()
+    $g.TranslateTransform([float](540.0 * $scale), [float](462.0 * $scale))
+    $g.RotateTransform(-45.0)
+
+    $h = if ($SmallVariant) { 94.0 * $scale } else { 80.0 * $scale }
+    $rLeft = 14.0 * $scale
+    $rRight = if ($SmallVariant) { 74.0 * $scale } else { 64.0 * $scale }
+    $barrelPath = New-MarkerBarrelPath -X (-108.0 * $scale) -Y (-$h) -W (404.0 * $scale) -H ($h * 2.0) -RLeft $rLeft -RRight $rRight
+
+    $markerBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        (New-Object System.Drawing.PointF(0.0, (-$h))),
+        (New-Object System.Drawing.PointF(0.0, ($h))),
+        [System.Drawing.Color]::FromArgb(255, 255, 255, 255),
+        [System.Drawing.Color]::FromArgb(255, 226, 232, 240)
     )
-    foreach ($c in $corners) {
-        $bp = New-BracketPath -CornerX $c[0] -CornerY $c[1] -Dx $c[2] -Dy $c[3] -Arm $arm -Rad $cRad
-        $g.DrawPath($framePen, $bp)
-        $bp.Dispose()
-    }
+    $markerBrush.WrapMode = [System.Drawing.Drawing2D.WrapMode]::TileFlipXY
+    $g.FillPath($markerBrush, $barrelPath)
 
-    # 3. Live Emerald Status Dot (cleanly tucked into top-right viewfinder with breathing room)
-    $dotX = if ($SmallVariant) { 746.0 * $scale } else { 754.0 * $scale }
-    $dotY = if ($SmallVariant) { 264.0 * $scale } else { 258.0 * $scale }
-    $dotR = if ($SmallVariant) { 50.0 * $scale } else { 36.0 * $scale }
-    $haloR = $dotR * 1.55
-    $haloBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(62, 16, 185, 129))
-    $g.FillEllipse($haloBrush, [float]($dotX - $haloR), [float]($dotY - $haloR), [float]($haloR * 2.0), [float]($haloR * 2.0))
-    $dotBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 16, 185, 129))
-    $g.FillEllipse($dotBrush, [float]($dotX - $dotR), [float]($dotY - $dotR), [float]($dotR * 2.0), [float]($dotR * 2.0))
-    if (-not $SmallVariant) {
-        $specR = 12.0 * $scale
-        $specBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(215, 167, 243, 208))
-        $g.FillEllipse($specBrush, [float]($dotX - 10.0 * $scale - $specR), [float]($dotY - 10.0 * $scale - $specR), [float]($specR * 2.0), [float]($specR * 2.0))
-        $specBrush.Dispose()
-    }
-
-    # 4. Geometric "M" Luminous Marker Stroke
-    $mPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $mPoints = @(
-        (New-Object System.Drawing.PointF((298.0 * $scale), (708.0 * $scale))),
-        (New-Object System.Drawing.PointF((298.0 * $scale), (398.0 * $scale))),
-        (New-Object System.Drawing.PointF((512.0 * $scale), (610.0 * $scale))),
-        (New-Object System.Drawing.PointF((726.0 * $scale), (398.0 * $scale))),
-        (New-Object System.Drawing.PointF((726.0 * $scale), (708.0 * $scale)))
+    $nibBackX = if ($SmallVariant) { -156.0 * $scale } else { -150.0 * $scale }
+    $nibPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $nibPoints = @(
+        (New-Object System.Drawing.PointF($nibBackX, (-$h))),
+        (New-Object System.Drawing.PointF($nibBackX, $h)),
+        (New-Object System.Drawing.PointF((-250.0 * $scale), (34.0 * $scale))),
+        (New-Object System.Drawing.PointF((-312.0 * $scale), (-28.0 * $scale)))
     )
-    $mPath.AddLines($mPoints)
+    $nibPath.AddPolygon($nibPoints)
+    $nibBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 248, 250, 252))
+    $g.FillPath($nibBrush, $nibPath)
 
-    $mGlowW = if ($SmallVariant) { 142.0 * $scale } else { 112.0 * $scale }
-    $mGlowPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(64, 249, 115, 22), [float]$mGlowW)
-    $mGlowPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $mGlowPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $mGlowPen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-    $g.DrawPath($mGlowPen, $mPath)
+    $nibBrush.Dispose(); $nibPath.Dispose()
+    $markerBrush.Dispose(); $barrelPath.Dispose()
+    $g.Restore($gState)
 
-    $mBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        (New-Object System.Drawing.PointF((210.0 * $scale), (780.0 * $scale))),
-        (New-Object System.Drawing.PointF((820.0 * $scale), (310.0 * $scale))),
-        [System.Drawing.Color]::FromArgb(255, 239, 68, 68),
-        [System.Drawing.Color]::FromArgb(255, 251, 191, 36)
-    )
-    $mBrush.WrapMode = [System.Drawing.Drawing2D.WrapMode]::TileFlipXY
-    $mStrokeW = if ($SmallVariant) { 106.0 * $scale } else { 76.0 * $scale }
-    $mPen = New-Object System.Drawing.Pen($mBrush, [float]$mStrokeW)
-    $mPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $mPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $mPen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-    $g.DrawPath($mPen, $mPath)
-
-    if (-not $SmallVariant) {
-        $corePen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(84, 255, 247, 237), [float](18.0 * $scale))
-        $corePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $corePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $corePen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-        $g.DrawPath($corePen, $mPath)
-        $corePen.Dispose()
-
-        $barPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(115, 56, 189, 248), [float](22.0 * $scale))
-        $barPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $barPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $g.DrawLine($barPen, [float](372.0 * $scale), [float](764.0 * $scale), [float](652.0 * $scale), [float](764.0 * $scale))
-        $barPen.Dispose()
-    }
-
-    $mPen.Dispose(); $mBrush.Dispose(); $mGlowPen.Dispose(); $mPath.Dispose()
-    $dotBrush.Dispose(); $haloBrush.Dispose()
-    $framePen.Dispose(); $frameBrush.Dispose()
-    $rimPen.Dispose(); $rimBrush.Dispose(); $rimPath.Dispose()
-    $pgb.Dispose(); $glowPath.Dispose(); $bgBrush.Dispose(); $bgPath.Dispose()
+    $strokePen.Dispose(); $strokeBrush.Dispose(); $strokePath.Dispose()
+    $bgBrush.Dispose(); $bgPath.Dispose()
     $g.Dispose()
     return $bmp
 }
